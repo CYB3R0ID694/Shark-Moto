@@ -4490,6 +4490,9 @@ class MainActivity : ComponentActivity() {
             logs.add(stamped)
             if (logs.size > 4000) logs.removeRange(0, logs.size - 4000)
         }
+        if (line.contains("FAIL=probe") && line.contains("mismatch")) {
+            addLog("[hint] No profile found for this kernel. Import your device's boot.img to generate one automatically.")
+        }
     }
 
     private fun refreshHistory() {

@@ -1140,12 +1140,28 @@ object BootSymbolParser {
         }
 
         // 2. Check if filename contains a device name (e.g. RMX3867_boot.img, realme_boot.img)
-        val cleanName = filename.substringAfterLast('/').substringAfterLast(':').substringBeforeLast(".")
-        val ignoreWords = setOf("boot", "image", "kernel", "img", "primary", "download", "downloads", "ringtones", "raw", "unknown")
-        val parts = cleanName.split("_", "-", " ", "/", ":").filter {
-            it.isNotBlank() && it.lowercase(java.util.Locale.ROOT) !in ignoreWords
+        val stripped = filename
+            .removePrefix("primary:")
+            .removePrefix("content:")
+            .substringAfterLast('/')
+            .substringAfterLast(':')
+            .substringBeforeLast(".")
+        val ignoreWords = setOf(
+            "boot", "image", "kernel", "img", "primary", "download", "downloads",
+            "ringtones", "raw", "unknown", "extracted", "otapulsedownloader",
+            "payloaddumper", "telegram", "storage", "emulated", "firmware",
+            "ota", "document", "clouddrive", "imported", "patched", "sign",
+            "payload", "bin", "0", "1", "2"
+        )
+        val parts = stripped.split("_", "-", " ", "/", ":", "\\").filter {
+            val lc = it.lowercase(java.util.Locale.ROOT)
+            it.isNotBlank() && lc !in ignoreWords &&
+                !lc.matches(Regex("""\d+\.\d+\.\d+.*""")) &&
+                !lc.matches(Regex("""[0-9a-f]{10,}""")) &&
+                !lc.matches(Regex("""\d{8,}""")) &&
+                !lc.matches(Regex("""\(?\d+\)?"""))
         }
-        if (parts.isNotEmpty()) {
+        if (parts.isNotEmpty() && parts.any { it.length > 2 }) {
             return parts.joinToString(" ")
         }
 

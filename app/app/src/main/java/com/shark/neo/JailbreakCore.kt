@@ -99,11 +99,15 @@ object JailbreakCore {
         else -> null
     }
 
-    fun kmiFor(kind: String, release: String): String = when (kind) {
-        "CVE61" -> "android14-6.1"
-        "CVE6689", "CVE66118", "CVE66127" -> "android15-6.6"
-        "CVE61821" -> "android17-6.18"
-        else -> "android16-6.12"
+    fun kmiFor(kind: String, release: String): String {
+        val m = Regex("""(\d+\.\d+)\.\d+-android(\d+)""").find(release)
+        if (m != null) return "android${m.groupValues[2]}-${m.groupValues[1]}"
+        return when (kind) {
+            "CVE61" -> "android14-6.1"
+            "CVE6689", "CVE66118", "CVE66127" -> "android15-6.6"
+            "CVE61821" -> "android17-6.18"
+            else -> "android16-6.12"
+        }
     }
 
     fun isGateKernel(kind: String, release: String): Boolean =
