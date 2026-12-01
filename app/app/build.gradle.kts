@@ -37,8 +37,8 @@ android {
         applicationId = "com.shark.neo"
         minSdk = 33
         targetSdk = 37
-        versionCode = 111
-        versionName = "2.6.3"
+        versionCode = 116
+        versionName = "2.6.8"
         ndk {
             abiFilters.add("arm64-v8a")
         }
