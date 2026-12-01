@@ -24,6 +24,13 @@ sealed class ParseResult {
     data class Error(val message: String) : ParseResult()
 }
 
+data class KernelExtract(
+    val image: ByteArray,
+    val baseAddr: Long,
+    val symbols: Map<String, Long>,
+    val banner: String
+)
+
 object BootSymbolParser {
     private const val TAG = "BootSymbolParser"
     private const val ALIGN = 8
@@ -127,6 +134,19 @@ object BootSymbolParser {
             bos.write(buffer, 0, read)
         }
         return bos.toByteArray()
+    }
+
+    fun extractForVulnScan(data: ByteArray): KernelExtract? {
+        val kernelBytes: ByteArray = when {
+            data.size >= 8 && data.take(8).toByteArray().contentEquals("ANDROID!".toByteArray(Charsets.US_ASCII)) ->
+                extractFromBootImg(data) ?: return null
+            else -> data
+        }
+        val decompressed = decompressKernel(kernelBytes) ?: return null
+        val banner = scanKernelBanner(decompressed) ?: return null
+        val syms = recoverKallsyms(decompressed) ?: return null
+        val baseAddr = syms["_text"] ?: return null
+        return KernelExtract(decompressed, baseAddr, syms, banner)
     }
 
     fun parseBytes(data: ByteArray, filename: String): ParseResult {
