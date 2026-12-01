@@ -134,7 +134,7 @@ object DynamicProfileManager {
 
         val maskClean = profile.siteMask.removePrefix("0x").removePrefix("0X").trim()
         val maskVal = maskClean.toULongOrNull(16) ?: 0uL
-        if (maskVal != 0uL && maskVal != 0xffffu && maskVal != 0x1fffffu) {
+        if (maskVal != 0uL && maskVal != 0xffffuL && maskVal != 0x1fffffuL) {
             return ValidationResult(false, "site_mask (0x${maskVal.toString(16)}) must be 0xffff or 0x1fffff")
         }
 
