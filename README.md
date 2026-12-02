@@ -12,7 +12,7 @@
   <a href="https://gitee.com/puci1/Shark/releases/tag/v2.4.1"><img src="docs/badges/gitee.svg" alt="Gitee"></a>
 </p>
 
-<p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a> | <a href="docs/GUIDE.md"><b>📖 Beginner's Guide</b></a></p>
 
 Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiring an unlocked bootloader — you only need `adb shell` to get started. The app drives an on-device kernel exploit via Stellar or Shizuku to gain temporary kernel privileges, loads the LKM for your chosen root manager, and sets up a working KernelSU, KernelSU-Next, BakaSU, SukiSU Ultra, or FinaSU root environment.
 
@@ -53,6 +53,7 @@ Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiri
 | OPPO Find X10 (PMX110) | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
 | OPPO Find X8 Ultra (PKJ110) | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
 | OPPO Find N5 (PKH110) | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
+| OPPO Find N6 (CPH2765) | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k` |
 | OPPO Pad Mini (OPD2512) | ColorOS 16/17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.58-android16-6-g7704a1ae279b-ab15213644-4k` |
 | OPPO Pad 5 Pro (OPD2511) | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
 | OPPO Pad4 Pro (OPD2409) | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
@@ -66,6 +67,9 @@ Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiri
 | iQOO Pad6 Pro | OriginOS 7 | `6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k` |
 | Motorola Signature | Android 17 | `6.12.58-android16-6-gb0a9599c6c01-ab14987696-4k`<br>`6.12.58-android16-6-g09eda8c8505a-ab15950084-4k` |
 | Motorola Edge 70 Pro | Android 16 | `6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k` |
+| Redmi Note 17 5G (26021RN18I) | HyperOS / Android 15 | `6.6.118-android15-8-g666ad52b8230-ab15657065-4k` |
+| Redmi Turbo 4 Pro (25053RT47C) | HyperOS / Android 15 | `6.6.118-android15-8-g0908354dac1b-ab16143355-4k` |
+| Xiaomi POCO M7 Pro | HyperOS / Android 16 | `6.12.30-android16-5-g1ed949324a3e-ab13881345-4k` |
 
 ## Supported Managers
 
@@ -115,7 +119,7 @@ Shark consists of the Android app, on-device exploit runners, and optional kerne
 ```text
 Shark/
 ├── app/                         Android App (Gradle project)
-│   ├── app/src/main/java/com/shark/kty/
+│   ├── app/src/main/java/com/shark/neo/
 │   │   ├── MainActivity.kt      Four tabs, exploit flow, manager & extras state
 │   │   ├── UpdateChecker.kt     Gitee / GitHub release updater
 │   │   ├── HistoryStore.kt      Log persistence and run history
@@ -207,7 +211,7 @@ The universal KO and dual-KMI loader are built in [KSU-Universal](https://github
 - Original Shark code is licensed under GPL-3.0 (see [LICENSE](LICENSE)); third-party components are listed in [NOTICE](NOTICE).
 - Universal KSU LKM is based on SukiSU Ultra (GPL-3.0).
 - SUSFS guard and Hybrid Mount are licensed under GPL-2.0.
-- CVE-2026-98260 exploit implementation references AzirX1337's public port (MIT).
+- CVE-2026-98260 exploit implementation references AzirX1337's public port (MIT) and YuKongA's implementation (MIT).
 - UI uses COUI-Kit (MPL-2.0); remote execution uses the Shizuku API (Apache-2.0) and Stellar API.
 
 ## Releases

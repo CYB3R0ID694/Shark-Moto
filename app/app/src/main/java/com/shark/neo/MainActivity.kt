@@ -72,6 +72,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -100,6 +101,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
@@ -310,11 +312,16 @@ class MainActivity : ComponentActivity() {
     private var dynamicProfileCount by mutableStateOf(0)
     private var parsingBoot by mutableStateOf(false)
     private var parseResultDialog by mutableStateOf<ParseResult?>(null)
+    private var parsedDeviceModel by mutableStateOf("")
     private var softRebootDialogVisible by mutableStateOf(false)
     private var softRebooting by mutableStateOf(false)
     private var rerunBlockedDialogVisible by mutableStateOf(false)
     private var bootSessionRan by mutableStateOf(false)
+    private var bypassRebootGuard by mutableStateOf(false)
     private var uploadingReport by mutableStateOf(false)
+    private var blockOtaUpdates by mutableStateOf(false)
+    private var patchLevelDialogVisible by mutableStateOf(false)
+    private var patchWarningDismissed by mutableStateOf(false)
 
     private val bootPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -516,7 +523,13 @@ class MainActivity : ComponentActivity() {
         safeModeModules = prefs.getBoolean("safe_mode_modules", false)
         DynamicProfileManager.init(applicationContext)
         dynamicProfileCount = DynamicProfileManager.profileCount()
-        bootSessionRan = runDoneThisBoot()
+        bypassRebootGuard = prefs.getBoolean("bypass_reboot_guard", BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true))
+        if (bypassRebootGuard || BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true)) {
+            prefs.edit().remove("last_run_boot_id").apply()
+            bootSessionRan = false
+        } else {
+            bootSessionRan = runDoneThisBoot()
+        }
         betaChannel = prefs.getBoolean("beta_channel", UpdateChecker.isBetaChannel(this))
         val savedManager = prefs.getString("manager", null)
         manager = runCatching { ManagerKind.valueOf(savedManager ?: "") }.getOrDefault(ManagerKind.KERNELSU)
@@ -534,7 +547,15 @@ class MainActivity : ComponentActivity() {
         dynamicSwitching = manager == ManagerKind.DYNAMIC
         hotManager = if (dynamicSwitching) ManagerKind.KERNELSU else manager
         customSpoofedPkg = prefs.getString("custom_spoofed_pkg", "") ?: ""
-        deviceModel = resolveDeviceName()
+        blockOtaUpdates = prefs.getBoolean("block_ota_updates", false)
+        val kVer = kernelVersion
+        deviceModel = DeviceNameResolver.getCachedOrLocalDeviceName(this, kVer)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val market = DeviceNameResolver.resolveDeviceNameOnline(applicationContext, kVer)
+            withContext(Dispatchers.Main) {
+                deviceModel = market
+            }
+        }
         refreshStaticStateAsync()
         refreshKsuAsync()
         setContent {
@@ -914,7 +935,19 @@ class MainActivity : ComponentActivity() {
             title = if (isSuccess) "Kernel Symbol Parser" else "Parser Error",
             confirmAction = CouiDialogAction(
                 text = AppStrings.close(appLanguage),
-                onClick = { parseResultDialog = null },
+                onClick = {
+                    if (isSuccess) {
+                        val p = (result as ParseResult.Success).profile
+                        val finalModel = parsedDeviceModel.trim().ifEmpty { p.model }
+                        if (finalModel != p.model) {
+                            val finalProfile = p.copy(model = finalModel)
+                            runCatching {
+                                DynamicProfileManager.addProfile(applicationContext, finalProfile)
+                            }
+                        }
+                    }
+                    parseResultDialog = null
+                },
                 style = CouiDialogActionStyle.Primary,
                 colors = CouiDialogDefaults.primaryActionColors(accent)
             ),
@@ -922,7 +955,12 @@ class MainActivity : ComponentActivity() {
                 text = AppStrings.submitProfileToGroup(appLanguage),
                 onClick = {
                     val p = (result as ParseResult.Success).profile
-                    uploadDiagnosticReport(p.toJsonString())
+                    val finalModel = parsedDeviceModel.trim().ifEmpty { p.model }
+                    val finalProfile = p.copy(model = finalModel)
+                    runCatching {
+                        DynamicProfileManager.addProfile(applicationContext, finalProfile)
+                    }
+                    uploadDiagnosticReport(finalProfile.toJsonString())
                 }
             ) else null,
             visible = true
@@ -939,12 +977,70 @@ class MainActivity : ComponentActivity() {
                             kind = CouiTextKind.SectionTitle,
                             color = scheme.onSurface
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = if (appLanguage == AppLanguage.ZH) "设备型号 / 名称：" else "Device Model / Name:",
+                            kind = CouiTextKind.Category,
+                            color = scheme.onSurface.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        BasicTextField(
+                            value = parsedDeviceModel,
+                            onValueChange = { parsedDeviceModel = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(scheme.card, RoundedCornerShape(8.dp))
+                                .border(1.dp, scheme.onSurface.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            textStyle = TextStyle(color = scheme.onSurface, fontSize = 14.sp),
+                            singleLine = true,
+                            decorationBox = { inner ->
+                                if (parsedDeviceModel.isEmpty()) {
+                                    Text(
+                                        text = "e.g. realme RMX3867 (RE5C86L1)",
+                                        kind = CouiTextKind.Description,
+                                        color = scheme.onSurface.copy(alpha = 0.4f)
+                                    )
+                                }
+                                inner()
+                            }
+                        )
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             text = result.details,
                             kind = CouiTextKind.Description,
                             color = scheme.onSurface.copy(alpha = 0.7f)
                         )
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(scheme.card, RoundedCornerShape(8.dp))
+                                .clickable {
+                                    val finalModel = parsedDeviceModel.trim().ifEmpty { result.profile.model }
+                                    val jsonOut = result.profile.copy(model = finalModel).toJsonString()
+                                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("profile_json", jsonOut))
+                                    Toast.makeText(this@MainActivity, AppStrings.copiedKernel(appLanguage), Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(
+                                    icon = Icons.Filled.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = accent
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Copy JSON",
+                                    kind = CouiTextKind.SectionTitle,
+                                    color = accent
+                                )
+                            }
+                        }
                     }
                     is ParseResult.Error -> {
                         Text(
@@ -1006,10 +1102,18 @@ class MainActivity : ComponentActivity() {
             onDismissRequest = { rerunBlockedDialogVisible = false },
             title = AppStrings.rerunBlockedTitle(appLanguage),
             confirmAction = CouiDialogAction(
-                text = AppStrings.close(appLanguage),
-                onClick = { rerunBlockedDialogVisible = false },
+                text = AppStrings.actionRunAnyway(appLanguage),
+                onClick = {
+                    rerunBlockedDialogVisible = false
+                    clearBootSessionGuard()
+                    runFlow()
+                },
                 style = CouiDialogActionStyle.Primary,
                 colors = CouiDialogDefaults.primaryActionColors(accent)
+            ),
+            dismissAction = CouiDialogAction(
+                text = AppStrings.close(appLanguage),
+                onClick = { rerunBlockedDialogVisible = false }
             ),
             visible = true
         ) {
@@ -1020,6 +1124,45 @@ class MainActivity : ComponentActivity() {
             ) {
                 Text(
                     text = AppStrings.rerunBlockedMessage(appLanguage),
+                    kind = CouiTextKind.Description,
+                    color = scheme.onSurface
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun PatchLevelWarningDialog() {
+        if (!patchLevelDialogVisible) return
+        val scheme = CouiTheme.colorScheme
+        val accent = scheme.accent
+
+        Dialog(
+            onDismissRequest = { patchLevelDialogVisible = false },
+            title = AppStrings.patchLevelWarningTitle(appLanguage),
+            confirmAction = CouiDialogAction(
+                text = AppStrings.actionRunAnyway(appLanguage),
+                onClick = {
+                    patchLevelDialogVisible = false
+                    patchWarningDismissed = true
+                    runFlow()
+                },
+                style = CouiDialogActionStyle.Primary,
+                colors = CouiDialogDefaults.primaryActionColors(accent)
+            ),
+            dismissAction = CouiDialogAction(
+                text = AppStrings.close(appLanguage),
+                onClick = { patchLevelDialogVisible = false }
+            ),
+            visible = true
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiDialogDefaults.contentPadding)
+            ) {
+                Text(
+                    text = AppStrings.patchLevelWarningMessage(Build.VERSION.SECURITY_PATCH, appLanguage),
                     kind = CouiTextKind.Description,
                     color = scheme.onSurface
                 )
@@ -1169,6 +1312,7 @@ class MainActivity : ComponentActivity() {
         ParseResultDialog()
         SoftRebootConfirmDialog()
         RerunBlockedDialog()
+        PatchLevelWarningDialog()
     }
 
     @Composable
@@ -1849,6 +1993,10 @@ class MainActivity : ComponentActivity() {
                 item {
                     UnsupportedKernelBanner(onClick = { showDiagnostic = true })
                 }
+            } else if (JailbreakCore.isSecurityPatchPatched(engineKind = exploit.name)) {
+                item {
+                    PatchedFirmwareBanner(onClick = { patchLevelDialogVisible = true })
+                }
             }
             item {
                 PrimaryActionCard()
@@ -1869,6 +2017,47 @@ class MainActivity : ComponentActivity() {
                     fingerprint = Build.FINGERPRINT,
                     selinux = selinuxText
                 )
+            }
+        }
+    }
+
+    @Composable
+    private fun PatchedFirmwareBanner(onClick: () -> Unit) {
+        val dark = CouiTheme.isDark
+        val colors = CouiPageDefaults.themeColors(dark)
+        val amberBg = if (dark) Color(0xFF332500) else Color(0xFFFFF8E1)
+        val amberTint = Color(0xFFFFB300)
+
+        Group(colors = colors.copy(card = amberBg)) {
+            Item(
+                onClick = onClick,
+                trailing = { Chevron() }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AppIcon(
+                        icon = Icons.Filled.Shield,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = amberTint
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = AppStrings.patchLevelBannerTitle(appLanguage),
+                            kind = CouiTextKind.SectionTitle,
+                            color = colors.title
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = AppStrings.patchLevelBannerSummary(Build.VERSION.SECURITY_PATCH, appLanguage),
+                            kind = CouiTextKind.PreferenceSummary,
+                            color = colors.summary
+                        )
+                    }
+                }
             }
         }
     }
@@ -2029,7 +2218,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PrimaryActionCard() {
         val colors = CouiPageDefaults.themeColors()
-        val alreadyRan = bootSessionRan || runDoneThisBoot()
+        val alreadyRan = if (bypassRebootGuard || BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true)) false else (bootSessionRan || runDoneThisBoot())
         val label = when {
             busy -> AppStrings.actionRunning(appLanguage)
             !binderReady -> AppStrings.actionStellarNotRunning(appLanguage)
@@ -2056,6 +2245,10 @@ class MainActivity : ComponentActivity() {
                             }
                             exploit == ExploitKind.UNSUPPORTED -> {
                                 showDiagnostic = true
+                            }
+                            JailbreakCore.isSecurityPatchPatched(engineKind = exploit.name) && !patchWarningDismissed -> {
+                                addLog("[preflight] Device security patch is ${Build.VERSION.SECURITY_PATCH} (>= Nov 2026 threshold)")
+                                patchLevelDialogVisible = true
                             }
                             else -> runFlow()
                         }
@@ -2205,12 +2398,23 @@ class MainActivity : ComponentActivity() {
         selinux: String
     ) {
         val colors = CouiPageDefaults.themeColors()
+        val activeProfile = DynamicProfileManager.lookup(kernelVersion)
         Group {
             SettingItem(Icons.Filled.DeveloperBoard, AppStrings.kernelVersion(appLanguage), summary = kernelVersion)
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
-            SettingItem(Icons.Filled.BugReport, AppStrings.exploitMethod(appLanguage), summary = exploitLabel)
+            SettingItem(
+                Icons.Filled.BugReport,
+                AppStrings.exploitMethod(appLanguage),
+                summary = if (activeProfile != null) "$exploitLabel • ${activeProfile.model}" else exploitLabel
+            )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
-            SettingItem(Icons.Filled.Smartphone, AppStrings.deviceModel(appLanguage), summary = deviceModel)
+            SettingItem(
+                Icons.Filled.Smartphone,
+                AppStrings.deviceModel(appLanguage),
+                summary = if (activeProfile != null && !deviceModel.contains(activeProfile.model.substringBefore(" ("))) {
+                    "$deviceModel [${activeProfile.model}]"
+                } else deviceModel
+            )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(Icons.Filled.Fingerprint, AppStrings.buildFingerprint(appLanguage), summary = fingerprint)
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
@@ -2243,36 +2447,50 @@ class MainActivity : ComponentActivity() {
                 bottom = inner.calculateBottomPadding() + 16.dp
             )
         ) {
-            item {
-                Group {
-                    if (exploit != ExploitKind.UNSUPPORTED) {
+            // Category 1: Jailbreak & System Guard
+            if (exploit != ExploitKind.UNSUPPORTED) {
+                item {
+                    SectionLabel(AppStrings.extrasSectionJailbreak(appLanguage))
+                    Group {
+                        SettingSwitchItem(
+                            icon = Icons.Filled.PowerSettingsNew,
+                            title = AppStrings.autoJailbreak(appLanguage),
+                            checked = autoJailbreak,
+                            onCheckedChange = { updateAutoJailbreak(it) }
+                        )
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        SettingSwitchItem(
+                            icon = Icons.Filled.Block,
+                            title = AppStrings.blockOtaUpdatesTitle(appLanguage),
+                            summary = AppStrings.blockOtaUpdatesSummary(appLanguage),
+                            checked = blockOtaUpdates,
+                            onCheckedChange = { checked ->
+                                blockOtaUpdates = checked
+                                getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("block_ota_updates", checked).apply()
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    val (success, total) = JailbreakCore.setBlockOtaUpdates(checked) { cmd -> runRootCommand(cmd, 5) }
+                                    withContext(Dispatchers.Main) {
+                                        if (checked) {
+                                            val msg = AppStrings.blockOtaSuccess(success, appLanguage)
+                                            addLog("[ota-blocker] $msg ($success/$total components disabled)")
+                                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            val msg = AppStrings.unblockOtaSuccess(appLanguage)
+                                            addLog("[ota-blocker] $msg")
+                                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
+                        )
                         if (!hidesOplusOnlyOptions()) {
+                            Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
                                 icon = Icons.Filled.NotificationsOff,
                                 title = AppStrings.disableSecurityAlerts(appLanguage),
                                 checked = antiRootGuard,
                                 onCheckedChange = { updateAntiRootGuard(it) }
                             )
-                            Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                        }
-                        SettingSwitchItem(
-                            icon = Icons.Filled.RestartAlt,
-                            title = AppStrings.softRebootAfterRoot(appLanguage),
-                            checked = softRebootAfter,
-                            onCheckedChange = { updateSoftRebootAfter(it) }
-                        )
-                        if (softRebootAfter) {
-                            Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                            DropdownItem(
-                                icon = Icons.Filled.Schedule,
-                                title = AppStrings.softRebootDelay(appLanguage),
-                                values = softRebootDelays,
-                                selected = softRebootDelayMin,
-                                label = { softRebootDelayLabel(it) },
-                                onSelect = { updateSoftRebootDelay(it) }
-                            )
-                        }
-                        if (!hidesOplusOnlyOptions()) {
                             Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
                                 icon = Icons.Filled.RemoveModerator,
@@ -2281,6 +2499,14 @@ class MainActivity : ComponentActivity() {
                                 onCheckedChange = { updateUnloadGuard(it) }
                             )
                         }
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        SettingSwitchItem(
+                            icon = Icons.Filled.Refresh,
+                            title = AppStrings.bypassRebootGuardTitle(appLanguage),
+                            summary = AppStrings.bypassRebootGuardSummary(appLanguage),
+                            checked = bypassRebootGuard,
+                            onCheckedChange = { updateBypassRebootGuard(it) }
+                        )
                         if (supportsChaseRetry()) {
                             Divider(startIndent = itemDividerIndent(), color = colors.divider)
                             SettingSwitchItem(
@@ -2290,34 +2516,15 @@ class MainActivity : ComponentActivity() {
                                 onCheckedChange = { updateChaseRetry(it) }
                             )
                         }
-                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                        SettingSwitchItem(
-                            icon = Icons.Filled.PowerSettingsNew,
-                            title = AppStrings.autoJailbreak(appLanguage),
-                            checked = autoJailbreak,
-                            onCheckedChange = { updateAutoJailbreak(it) }
-                        )
-                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
                     }
-                    if (supportsSusfs()) {
-                        SettingSwitchItem(
-                            icon = Icons.Filled.Extension,
-                            title = AppStrings.susfsSupport(appLanguage),
-                            checked = susfsSupport,
-                            onCheckedChange = { updateSusfsSupport(it) }
-                        )
-                    }
-                    if (exploit == ExploitKind.CVE61821) {
-                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                        SettingSwitchItem(
-                            icon = Icons.Filled.AccountTree,
-                            title = AppStrings.vfsSupport(appLanguage),
-                            checked = vfsSupport,
-                            onCheckedChange = { updateVfsSupport(it) }
-                        )
-                    }
+                }
+            }
+
+            // Category 2: Root Managers & Modules
+            item {
+                SectionLabel(AppStrings.extrasSectionManagers(appLanguage))
+                Group {
                     if (supportsUniversal() && universalLoaded) {
-                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
                         DropdownItem(
                             icon = Icons.Filled.SwapHoriz,
                             title = AppStrings.hotSwitchManager(appLanguage),
@@ -2328,8 +2535,8 @@ class MainActivity : ComponentActivity() {
                             hotManager = target
                             switchHotManager(target)
                         }
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
                     }
-                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
                     SettingItem(
                         icon = Icons.Filled.Security,
                         title = AppStrings.spoofedManager(appLanguage),
@@ -2360,38 +2567,31 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
-                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                    SettingSwitchItem(
-                        icon = Icons.Filled.Security,
-                        title = AppStrings.selinuxMode(appLanguage),
-                        summary = if (selinuxPermissive) "Permissive" else "Enforcing",
-                        checked = selinuxPermissive,
-                        onCheckedChange = { checked ->
-                            lifecycleScope.launch {
-                                val (rc, _) = withContext(Dispatchers.IO) {
-                                    JailbreakCore.setSELinuxMode(!checked) { cmd -> runRootCommand(cmd, 5) }
-                                }
-                                if (rc == 0) {
-                                    selinuxPermissive = checked
-                                    selinuxText = if (checked) "Permissive" else "Enforcing"
-                                    val modeName = if (checked) "Permissive" else "Enforcing"
-                                    Toast.makeText(this@MainActivity, AppStrings.selinuxSwitched(modeName, appLanguage), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    )
-                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                    SettingSwitchItem(
-                        icon = Icons.Filled.DarkMode,
-                        title = AppStrings.amoledMode(appLanguage),
-                        summary = AppStrings.amoledSummary(appLanguage),
-                        checked = amoledBlack,
-                        onCheckedChange = { checked ->
-                            amoledBlack = checked
-                            getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("amoled_black", checked).apply()
-                        }
-                    )
-                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                    if (supportsSusfs()) {
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        SettingSwitchItem(
+                            icon = Icons.Filled.Extension,
+                            title = AppStrings.susfsSupport(appLanguage),
+                            checked = susfsSupport,
+                            onCheckedChange = { updateSusfsSupport(it) }
+                        )
+                    }
+                    if (exploit == ExploitKind.CVE61821) {
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        SettingSwitchItem(
+                            icon = Icons.Filled.AccountTree,
+                            title = AppStrings.vfsSupport(appLanguage),
+                            checked = vfsSupport,
+                            onCheckedChange = { updateVfsSupport(it) }
+                        )
+                    }
+                }
+            }
+
+            // Category 3: Diagnostics & System Tools
+            item {
+                SectionLabel(AppStrings.extrasSectionDiagnostics(appLanguage))
+                Group {
                     SettingItem(
                         icon = Icons.Filled.BugReport,
                         title = AppStrings.kernelDiagnosticTitle(appLanguage),
@@ -2419,13 +2619,49 @@ class MainActivity : ComponentActivity() {
                     )
                     Divider(startIndent = itemDividerIndent(), color = colors.divider)
                     SettingSwitchItem(
-                        icon = Icons.Filled.Extension,
-                        title = AppStrings.betaChannel(appLanguage),
-                        summary = AppStrings.betaChannelSummary(appLanguage),
-                        checked = betaChannel,
-                        onCheckedChange = { toggleBetaChannel(it) }
+                        icon = Icons.Filled.Security,
+                        title = AppStrings.selinuxMode(appLanguage),
+                        summary = if (selinuxPermissive) "Permissive" else "Enforcing",
+                        checked = selinuxPermissive,
+                        onCheckedChange = { checked ->
+                            lifecycleScope.launch {
+                                val (rc, _) = withContext(Dispatchers.IO) {
+                                    JailbreakCore.setSELinuxMode(!checked) { cmd -> runRootCommand(cmd, 5) }
+                                }
+                                if (rc == 0) {
+                                    selinuxPermissive = checked
+                                    selinuxText = if (checked) "Permissive" else "Enforcing"
+                                    val modeName = if (checked) "Permissive" else "Enforcing"
+                                    Toast.makeText(this@MainActivity, AppStrings.selinuxSwitched(modeName, appLanguage), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
                     )
                     Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                    SettingSwitchItem(
+                        icon = Icons.Filled.RestartAlt,
+                        title = AppStrings.softRebootAfterRoot(appLanguage),
+                        checked = softRebootAfter,
+                        onCheckedChange = { updateSoftRebootAfter(it) }
+                    )
+                    if (softRebootAfter) {
+                        Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                        DropdownItem(
+                            icon = Icons.Filled.Schedule,
+                            title = AppStrings.softRebootDelay(appLanguage),
+                            values = softRebootDelays,
+                            selected = softRebootDelayMin,
+                            label = { softRebootDelayLabel(it) },
+                            onSelect = { updateSoftRebootDelay(it) }
+                        )
+                    }
+                }
+            }
+
+            // Category 4: Dynamic Profiles & Updates
+            item {
+                SectionLabel(AppStrings.extrasSectionProfiles(appLanguage))
+                Group {
                     SettingItem(
                         icon = Icons.Filled.Download,
                         title = if (syncingProfiles) AppStrings.actionRunningDiagnostic(appLanguage) else AppStrings.syncProfiles(appLanguage),
@@ -2443,8 +2679,28 @@ class MainActivity : ComponentActivity() {
                         enabled = !parsingBoot,
                         trailing = { Chevron() }
                     )
+                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                    SettingSwitchItem(
+                        icon = Icons.Filled.Extension,
+                        title = AppStrings.betaChannel(appLanguage),
+                        summary = AppStrings.betaChannelSummary(appLanguage),
+                        checked = betaChannel,
+                        onCheckedChange = { toggleBetaChannel(it) }
+                    )
+                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                    SettingSwitchItem(
+                        icon = Icons.Filled.DarkMode,
+                        title = AppStrings.amoledMode(appLanguage),
+                        summary = AppStrings.amoledSummary(appLanguage),
+                        checked = amoledBlack,
+                        onCheckedChange = { checked ->
+                            amoledBlack = checked
+                            getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("amoled_black", checked).apply()
+                        }
+                    )
                 }
             }
+
             item {
                 hotSwitchError?.let {
                     Text(
@@ -2492,11 +2748,12 @@ class MainActivity : ComponentActivity() {
     private fun syncProfilesOnline() {
         if (syncingProfiles) return
         syncingProfiles = true
+        addLog("[sync] Fetching latest dynamic profiles from Shark repository...")
         lifecycleScope.launch {
             val result = DynamicProfileManager.syncRemote(applicationContext)
             syncingProfiles = false
             result.onSuccess { count ->
-                dynamicProfileCount = count
+                dynamicProfileCount = DynamicProfileManager.profileCount()
                 val newKind = JailbreakCore.kindFor(kernelVersion)?.let {
                     runCatching { ExploitKind.valueOf(it) }.getOrNull()
                 } ?: ExploitKind.UNSUPPORTED
@@ -2525,15 +2782,67 @@ class MainActivity : ComponentActivity() {
             parsingBoot = false
             when (res) {
                 is ParseResult.Success -> {
-                    DynamicProfileManager.addProfile(applicationContext, res.profile)
+                    val addRes = runCatching {
+                        DynamicProfileManager.addProfile(applicationContext, res.profile)
+                    }
+                    if (addRes.isFailure) {
+                        val errMsg = addRes.exceptionOrNull()?.message ?: "Profile validation failed"
+                        parseResultDialog = ParseResult.Error(errMsg)
+                        addLog("[boot-parser] Validation error: $errMsg")
+                        Toast.makeText(this@MainActivity, AppStrings.parseBootFailed(errMsg, appLanguage), Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    var cleanModel = res.profile.model.removeSuffix(" (Imported)").trim()
+                    if (cleanModel.contains("primary:", ignoreCase = true) || cleanModel.contains("/") || cleanModel.isBlank() || cleanModel.equals("boot", ignoreCase = true)) {
+                        cleanModel = if (deviceModel.isNotBlank() && deviceModel != "Unknown") deviceModel else "${Build.MANUFACTURER} ${Build.MODEL}"
+                    }
+                    parsedDeviceModel = cleanModel
+                    val actualProfile = if (cleanModel != res.profile.model.removeSuffix(" (Imported)").trim()) {
+                        res.profile.copy(model = "$cleanModel (Imported)")
+                    } else {
+                        res.profile
+                    }
+                    runCatching {
+                        DynamicProfileManager.addProfile(applicationContext, actualProfile)
+                    }
                     dynamicProfileCount = DynamicProfileManager.profileCount()
-                    val newKind = JailbreakCore.kindFor(kernelVersion)?.let {
+                    val newKind = JailbreakCore.kindFor(res.profile.release)?.let {
+                        runCatching { ExploitKind.valueOf(it) }.getOrNull()
+                    } ?: JailbreakCore.kindFor(kernelVersion)?.let {
                         runCatching { ExploitKind.valueOf(it) }.getOrNull()
                     } ?: ExploitKind.UNSUPPORTED
                     exploit = newKind
                     parseResultDialog = res
                     addLog("[boot-parser] Success: ${res.banner} (${res.symbolsCount} symbols recovered)")
+                    addLog("[boot-parser] Saved to local profiles.json & queued auto-upload to Telegram.")
                     Toast.makeText(this@MainActivity, AppStrings.parseBootSuccess(res.banner, res.symbolsCount, appLanguage), Toast.LENGTH_LONG).show()
+
+                    // Automatically send generated profile + device details to Telegram
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val profJson = res.profile.toJsonString()
+                        val diag = """
+                            Auto-Extracted Profile from boot.img
+                            Host Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})
+                            Brand/Board: ${Build.BRAND} / ${Build.BOARD} / ${Build.HARDWARE}
+                            Host Kernel: $kernelVersion
+                            Parsed Kernel: ${res.banner}
+                            Engine: ${res.profile.engine}
+                            Symbols Recovered: ${res.symbolsCount}
+                        """.trimIndent()
+                        SupportUploader.uploadReport(
+                            kernelVersion = res.banner,
+                            diagnosticReport = diag,
+                            customProfileJson = profJson
+                        ).onSuccess {
+                            withContext(Dispatchers.Main) {
+                                addLog("[boot-parser] Auto-sent generated profile to Telegram.")
+                            }
+                        }.onFailure { err ->
+                            withContext(Dispatchers.Main) {
+                                addLog("[boot-parser] Auto Telegram upload skipped/failed: ${err.message}")
+                            }
+                        }
+                    }
                 }
                 is ParseResult.Error -> {
                     parseResultDialog = res
@@ -2589,7 +2898,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateBypassRebootGuard(value: Boolean) {
+        bypassRebootGuard = value
+        getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("bypass_reboot_guard", value).apply()
+        if (value) {
+            clearBootSessionGuard()
+        }
+        addLog("Bypass reboot guard: ${if (value) "enabled" else "disabled"}")
+    }
+
+    private fun clearBootSessionGuard() {
+        getSharedPreferences("pyb110", MODE_PRIVATE)
+            .edit()
+            .remove("last_run_boot_id")
+            .apply()
+        lifecycleScope.launch(Dispatchers.Main) {
+            bootSessionRan = false
+        }
+        addLog("[boot-guard] Session lock cleared - re-run unlocked")
+    }
+
     private fun runDoneThisBoot(): Boolean {
+        if (bypassRebootGuard || BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true)) return false
         if (bootSessionRan) return true
         val lastBootId = getSharedPreferences("pyb110", MODE_PRIVATE).getString("last_run_boot_id", null)
         val ran = lastBootId != null && lastBootId == getBootId()
@@ -2598,6 +2928,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun markRunThisBoot() {
+        if (bypassRebootGuard || BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true)) {
+            addLog("[boot-guard] Test build / bypass active: skipping boot lock")
+            return
+        }
         getSharedPreferences("pyb110", MODE_PRIVATE)
             .edit()
             .putString("last_run_boot_id", getBootId())
@@ -2609,8 +2943,10 @@ class MainActivity : ComponentActivity() {
 
     private fun copyDiagnosticReport() {
         val cm = getSystemService(ClipboardManager::class.java)
+        val marketName = DeviceNameResolver.getCachedOrLocalDeviceName(this)
         val fullReport = """
             # Shark-Moto Device Diagnostic Report
+            Market Name: $marketName
             Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})
             Brand: ${Build.BRAND}
             Fingerprint: ${Build.FINGERPRINT}
@@ -2630,7 +2966,8 @@ class MainActivity : ComponentActivity() {
     private fun submitGithubIssue() {
         copyDiagnosticReport()
         val repo = "CYB3R0ID694/Shark-Moto"
-        val title = "[Device Support] ${Build.MANUFACTURER} ${Build.MODEL} ($kernelVersion)"
+        val marketName = DeviceNameResolver.getCachedOrLocalDeviceName(this)
+        val title = "[Device Support] $marketName (${Build.MODEL}) ($kernelVersion)"
         val cleanOutput = diagnosticOutput.take(1200)
         val body = """
             ### Device & Kernel Information
@@ -2681,11 +3018,38 @@ class MainActivity : ComponentActivity() {
         if (uploadingReport) return
         uploadingReport = true
         lifecycleScope.launch {
+            val marketName = DeviceNameResolver.resolveDeviceNameOnline(applicationContext)
+            withContext(Dispatchers.Main) {
+                deviceModel = marketName
+            }
+            var targetDevice = DeviceNameResolver.formatDisplayDevice(marketName)
+            var targetBrand = Build.BRAND
+            var targetKernel = kernelVersion
+            var targetFingerprint = Build.FINGERPRINT
+
+            if (!customProfileJson.isNullOrBlank()) {
+                runCatching {
+                    val obj = org.json.JSONObject(customProfileJson)
+                    val pModel = obj.optString("model")
+                    val pRelease = obj.optString("release")
+                    if (pModel.isNotBlank()) {
+                        targetDevice = pModel
+                        val firstWord = pModel.split(" ", "_", "-").firstOrNull().orEmpty()
+                        if (firstWord.isNotBlank()) targetBrand = firstWord
+                    }
+                    if (pRelease.isNotBlank()) {
+                        targetKernel = pRelease
+                    }
+                    targetFingerprint = "Imported from boot.img ($pRelease)"
+                }
+            }
+
             val fullReport = """
-                Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})
-                Brand: ${Build.BRAND}
-                Fingerprint: ${Build.FINGERPRINT}
-                Kernel: $kernelVersion
+                Device: $targetDevice
+                Model: ${Build.MODEL} (${Build.DEVICE})
+                Brand: $targetBrand
+                Fingerprint: $targetFingerprint
+                Kernel: $targetKernel
                 Engine: ${exploit.fullLabel}
                 SELinux: $selinuxText
                 Backend: ${PrivService.pick()?.label ?: "None"} (authorized=$authorized)
@@ -2693,7 +3057,7 @@ class MainActivity : ComponentActivity() {
             """.trimIndent()
             addLog("[support-upload] Uploading device support request to Telegram group...")
             val result = SupportUploader.uploadReport(
-                kernelVersion = kernelVersion,
+                kernelVersion = targetKernel,
                 diagnosticReport = fullReport,
                 customProfileJson = customProfileJson
             )
@@ -2717,6 +3081,10 @@ class MainActivity : ComponentActivity() {
         diagnosticRunning = true
         diagnosticOutput = AppStrings.actionRunningDiagnostic(appLanguage)
         lifecycleScope.launch(Dispatchers.IO) {
+            val marketName = DeviceNameResolver.resolveDeviceNameOnline(applicationContext)
+            withContext(Dispatchers.Main) {
+                deviceModel = marketName
+            }
             val nativeDir = applicationInfo.nativeLibraryDir
             val script = """
                 echo "=== SYSTEM & KERNEL BANNER ==="
@@ -2725,6 +3093,7 @@ class MainActivity : ComponentActivity() {
                 echo "Machine: $(uname -m)"
                 echo ""
                 echo "=== DEVICE BUILD PROPERTIES ==="
+                echo "Market Name: $marketName"
                 echo "Manufacturer: $(getprop ro.product.manufacturer)"
                 echo "Brand: $(getprop ro.product.brand)"
                 echo "Model: $(getprop ro.product.model)"
@@ -2771,9 +3140,15 @@ class MainActivity : ComponentActivity() {
                 elif [ -x "$nativeDir/libk61821p.so" ] && echo "$kernelVersion" | grep -q "6.18.21"; then
                     echo "Executing libk61821p.so probe:"
                     "$nativeDir/libk61821p.so" probe 2>&1
-                elif [ -x "$nativeDir/libk61821x.so" ] && echo "$kernelVersion" | grep -q "6.18.21"; then
+                elif [ -x "$nativeDir/libk61821x.so" ] && echo "$kernelVersion" | grep -q "6.18.21" && echo "$kernelVersion" | grep -q "abogki"; then
                     echo "Executing libk61821x.so probe:"
                     "$nativeDir/libk61821x.so" probe 2>&1
+                elif [ -x "$nativeDir/libk61821.so" ] && echo "$kernelVersion" | grep -q "6.18.21"; then
+                    echo "Executing libk61821.so probe:"
+                    "$nativeDir/libk61821.so" probe 2>&1
+                elif [ -x "$nativeDir/libk61.so" ] && echo "$kernelVersion" | grep -q "6.1\."; then
+                    echo "Executing libk61.so probe:"
+                    "$nativeDir/libk61.so" probe 2>&1
                 elif echo "$kernelVersion" | grep -q "6.1\."; then
                     echo "=== LINUX 6.1 SERIES KERNEL DETECTED ==="
                     echo "Release: $kernelVersion"
@@ -3025,6 +3400,16 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf("6.12.30-android16-5-g1ed949324a3e-ab13881345-4k")
             ),
             SupportedDeviceEntry(
+                brand = "Redmi / Xiaomi",
+                name = "Redmi Turbo 4 Pro (25053RT47C / onyx)",
+                kernels = listOf("6.6.118-android15-8-g0908354dac1b-ab16143355-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Redmi / Xiaomi",
+                name = "Redmi Note 17 5G (26021RN18I)",
+                kernels = listOf("6.6.118-android15-8-g666ad52b8230-ab15657065-4k")
+            ),
+            SupportedDeviceEntry(
                 brand = "OnePlus",
                 name = "OnePlus 16 (PYB110)",
                 kernels = listOf(
@@ -3082,6 +3467,13 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "OPPO",
+                name = "OPPO K14 5G (CPH2869)",
+                kernels = listOf(
+                    "6.18.21-android17-5-o-g96f274a16f90-4k"
+                )
+            ),
+            SupportedDeviceEntry(
+                brand = "OPPO",
                 name = "OPPO Pad 5 Pro / Pad Mini / Pad4 Pro",
                 kernels = listOf(
                     "6.12.69-android16-6-g242e1a07f878-ab15865446-4k",
@@ -3092,12 +3484,21 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "Realme",
-                name = "Realme GT8 / GT8 Pro / GT7 Pro / Neo8",
+                name = "Realme GT8 / GT7 Pro / Neo8 / 12 Pro+ (RMX3867)",
                 kernels = listOf(
                     "6.12.69-android16-6-g242e1a07f878-ab15865446-4k",
                     "6.12.69-android16-6-g5fd39602326e-ab16372235-4k",
                     "6.12.38-android16-5-g844001fb8721-ab14552068-4k",
-                    "6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k"
+                    "6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k",
+                    "6.6.118-android15-8-o-ga8027a191504-4k"
+                )
+            ),
+            SupportedDeviceEntry(
+                brand = "Realme",
+                name = "Realme NARZO 70 Turbo 5G (RMX5003)",
+                kernels = listOf(
+                    "6.1.128-android14-11-o-g9f6b860b6402",
+                    "6.1.157-android14-11-o-g0454ffe79e7c"
                 )
             ),
             SupportedDeviceEntry(
@@ -3152,7 +3553,7 @@ class MainActivity : ComponentActivity() {
                 Group {
                     SettingItem(
                         icon = if (isSupported) Icons.Filled.Check else Icons.Filled.Info,
-                        title = "${AppStrings.thisDeviceHeader(appLanguage)}: ${JailbreakCore.resolveDeviceName()}",
+                        title = "${AppStrings.thisDeviceHeader(appLanguage)}: ${JailbreakCore.resolveDeviceName(kernelVersion)}",
                         summary = if (isSupported) {
                             "${AppStrings.thisDeviceStatusSupported(exploit.fullLabel, appLanguage)}\n$kernelVersion"
                         } else {
@@ -4322,7 +4723,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun resolveDeviceName(): String = JailbreakCore.resolveDeviceName()
+    private fun resolveDeviceName(): String = JailbreakCore.resolveDeviceName(kernelVersion)
 
     private fun refreshStaticStateAsync() {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -4464,6 +4865,7 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE66118 -> arrayOf("$nativeDir/libk66118.so", "run")
                     ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
                     ExploitKind.CVE6689 -> arrayOf("$nativeDir/libk6689.so", "run")
+                    ExploitKind.CVE61 -> arrayOf("$nativeDir/libk61.so", "run")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
                     withContext(Dispatchers.Main) {
@@ -4475,6 +4877,18 @@ class MainActivity : ComponentActivity() {
                     }
                     return@launch
                 }
+
+                // Verify and log dynamic profile details
+                val activeProfile = DynamicProfileManager.lookup(kernelVersion)
+                if (activeProfile != null) {
+                    addLog("[profile] Active profile: ${activeProfile.model}")
+                    addLog("[profile] Engine: ${activeProfile.engine} | Mask/Route: ${activeProfile.siteMask}")
+                    if (activeProfile.selinuxState != "0x0") addLog("[profile] selinux_state: ${activeProfile.selinuxState}")
+                    if (activeProfile.timerSite != "0x0") addLog("[profile] timer_site: ${activeProfile.timerSite}")
+                } else {
+                    addLog("[profile] Active profile: Built-in GKI/OEM profile for $kernelVersion")
+                }
+
                 val rc = runStreaming(cmd, nativeDir)
                 exit = rc
                 addLog("exploit exit=$rc")
@@ -4484,7 +4898,9 @@ class MainActivity : ComponentActivity() {
                     ksuActive = active
                     selinuxText = se
                 }
-                markRunThisBoot()
+                if (rc == 0 && active) {
+                    markRunThisBoot()
+                }
                 addLog(if (active) "KernelSU module loaded" else "KernelSU module not loaded")
                 if (rc == 0 && active && !softReboot) {
                     withContext(Dispatchers.Main) { launchManager() }
@@ -4551,6 +4967,22 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshProfileState()
+    }
+
+    private fun refreshProfileState() {
+        dynamicProfileCount = DynamicProfileManager.profileCount()
+        val newKind = JailbreakCore.kindFor(kernelVersion)?.let {
+            runCatching { ExploitKind.valueOf(it) }.getOrNull()
+        } ?: ExploitKind.UNSUPPORTED
+        if (exploit != newKind) {
+            exploit = newKind
+            addLog("[profile] Active exploit engine updated to ${exploit.fullLabel}")
+        }
+    }
+
     private enum class AppTab(val icon: ImageVector) {
         HOME(Icons.Filled.Home),
         DEVICES(Icons.Filled.Smartphone),
@@ -4577,6 +5009,7 @@ class MainActivity : ComponentActivity() {
         CVE66118("CVE-2026-98260-6.6.118"),
         CVE66127("CVE-2026-98260-vivo-6.6.127"),
         CVE6689("CVE-2026-98260-6.6.89"),
+        CVE61("CVE-2026-98260-6.1"),
         UNSUPPORTED("Unsupported Device")
     }
 
@@ -4643,6 +5076,7 @@ class MainActivity : ComponentActivity() {
     private fun isXiaomiPortKernel(): Boolean =
         kernelVersion == "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" ||
             kernelVersion == "6.18.21-android17-5-g284297031c53-abogki555938958-4k" ||
+            kernelVersion == "6.6.118-android15-8-g0908354dac1b-ab16143355-4k" ||
             exploit == ExploitKind.CVE61230 ||
             Build.MANUFACTURER.equals("xiaomi", ignoreCase = true) ||
             Build.BRAND.equals("poco", ignoreCase = true) ||
@@ -4671,7 +5105,7 @@ class MainActivity : ComponentActivity() {
     private fun supportsChaseRetry(): Boolean =
         JailbreakCore.supportsChaseRetry(exploit.name, kernelVersion)
 
-    private fun defaultChaseRetry(): Boolean = JailbreakCore.defaultChaseRetry(exploit.name)
+    private fun defaultChaseRetry(): Boolean = JailbreakCore.defaultChaseRetry(exploit.name, kernelVersion)
 
     private fun managerChoices(): List<ManagerKind> =
         if (supportsUniversal()) ManagerKind.entries

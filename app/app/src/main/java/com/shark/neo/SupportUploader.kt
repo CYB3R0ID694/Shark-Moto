@@ -33,17 +33,43 @@ object SupportUploader {
                 throw IllegalStateException("Upload configuration not set")
             }
 
-            val deviceName = JailbreakCore.resolveDeviceName()
+            val marketName = DeviceNameResolver.resolveDeviceNameOnline()
+            var displayDevice = DeviceNameResolver.formatDisplayDevice(marketName)
+            var displayKernel = kernelVersion
+            var displayFingerprint: String? = Build.FINGERPRINT
+
+            if (!customProfileJson.isNullOrBlank()) {
+                runCatching {
+                    val obj = JSONObject(customProfileJson)
+                    val pModel = obj.optString("model")
+                    val pRel = obj.optString("release")
+                    if (pModel.isNotBlank()) {
+                        displayDevice = pModel
+                    }
+                    if (pRel.isNotBlank()) {
+                        displayKernel = pRel
+                    }
+                    displayFingerprint = null // Don't show host device fingerprint for an imported profile
+                }
+            }
+
+            fun esc(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
             val textBuilder = StringBuilder().apply {
                 append("🦈 <b>Shark Neo - Device Support Request</b>\n\n")
-                append("📱 <b>Device:</b> <code>${Build.MANUFACTURER} ${Build.MODEL} ($deviceName)</code>\n")
-                append("🐧 <b>Kernel:</b> <code>$kernelVersion</code>\n")
-                append("🏷️ <b>Fingerprint:</b> <code>${Build.FINGERPRINT}</code>\n\n")
+                append("📱 <b>Device:</b> <code>${esc(displayDevice)}</code>\n")
+                append("🐧 <b>Kernel:</b> <code>${esc(displayKernel)}</code>\n")
+                if (!displayFingerprint.isNullOrBlank()) {
+                    append("🏷️ <b>Fingerprint:</b> <code>${esc(displayFingerprint)}</code>\n\n")
+                } else {
+                    append("\n")
+                }
                 if (!customProfileJson.isNullOrBlank()) {
-                    append("📋 <b>Extracted Profile JSON:</b>\n<pre><code class=\"language-json\">$customProfileJson</code></pre>\n")
-                } else if (diagnosticReport.isNotBlank()) {
-                    val snippet = diagnosticReport.take(2000)
-                    append("📊 <b>Diagnostic Summary:</b>\n<pre>$snippet</pre>\n")
+                    append("📋 <b>Extracted Profile JSON:</b>\n<pre><code class=\"language-json\">${esc(customProfileJson)}</code></pre>\n")
+                }
+                if (diagnosticReport.isNotBlank()) {
+                    val snippet = diagnosticReport.take(1800)
+                    append("📊 <b>Details:</b>\n<pre>${esc(snippet)}</pre>\n")
                 }
             }
 

@@ -12,7 +12,7 @@
   <a href="https://gitee.com/puci1/Shark/releases/tag/v2.0"><img src="docs/badges/gitee.svg" alt="Gitee"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> | <b>简体中文</b></p>
+<p align="center"><a href="README.md">English</a> | <b>简体中文</b> | <a href="docs/GUIDE.md"><b>📖 新手指南 (Beginner's Guide)</b></a></p>
 
 Shark 支持 OnePlus、OPPO、Realme、iQOO 等设备，不用解锁 BL，起手只需要
 adb shell；App 通过 Stellar 或 Shizuku 驱动设备端 exploit，拿到临时内核
@@ -56,6 +56,7 @@ SukiSU Ultra 或 FinaSU 的 root 环境。
 | OPPO Find X10（PMX110） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
 | OPPO Find X8 Ultra（PKJ110） | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
 | OPPO Find N5（PKH110） | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
+| OPPO Find N6（CPH2765） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k` |
 | OPPO Pad Mini（OPD2512） | ColorOS 16/17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.58-android16-6-g7704a1ae279b-ab15213644-4k` |
 | OPPO Pad 5 Pro（OPD2511） | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
 | OPPO Pad4 Pro（OPD2409） | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
@@ -69,6 +70,9 @@ SukiSU Ultra 或 FinaSU 的 root 环境。
 | iQOO Pad6 Pro | OriginOS 7 | `6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k` |
 | Motorola Signature | Android 17 | `6.12.58-android16-6-gb0a9599c6c01-ab14987696-4k`<br>`6.12.58-android16-6-g09eda8c8505a-ab15950084-4k` |
 | Motorola Edge 70 Pro | Android 16 | `6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k` |
+| Redmi Note 17 5G (26021RN18I) | 澎湃 HyperOS / Android 15 | `6.6.118-android15-8-g666ad52b8230-ab15657065-4k` |
+| Redmi Turbo 4 Pro (25053RT47C) | 澎湃 HyperOS / Android 15 | `6.6.118-android15-8-g0908354dac1b-ab16143355-4k` |
+| Xiaomi POCO M7 Pro | 澎湃 HyperOS / Android 16 | `6.12.30-android16-5-g1ed949324a3e-ab13881345-4k` |
 
 ## 支持的管理器
 
@@ -138,7 +142,7 @@ Shark 由 Android App、设备端 exploit runner 和可选的内核模块组成�
 ```text
 Shark/
 ├── app/                         Android App（Gradle 工程）
-│   ├── app/src/main/java/com/shark/kty/
+│   ├── app/src/main/java/com/shark/neo/
 │   │   ├── MainActivity.kt      四个 tab、流程控制、管理器与拓展状态
 │   │   ├── UpdateChecker.kt     Gitee / GitHub 更新检查
 │   │   ├── HistoryStore.kt      日志落盘、历史记录
@@ -235,7 +239,7 @@ Shark 只内置编译好的 `libksud_universal.so`。
 - Shark 自研代码采用 GPL-3.0，见 `LICENSE`；第三方组件见 `NOTICE`。
 - 通用 KSU LKM 基于 SukiSU Ultra，GPL-3.0。
 - SUSFS guard 和 Hybrid Mount 为 GPL-2.0。
-- CVE-2026-98260 设计参考 AzirX1337 的公开移植（MIT）。
+- CVE-2026-98260 设计参考 AzirX1337 的公开移植（MIT）与 YuKongA 的实现（MIT）。
 - UI 使用 COUI-Kit（MPL-2.0），远程执行使用 Shizuku API（Apache-2.0）。
 
 ## 发布

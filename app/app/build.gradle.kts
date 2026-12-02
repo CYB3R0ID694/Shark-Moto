@@ -37,8 +37,8 @@ android {
         applicationId = "com.shark.neo"
         minSdk = 33
         targetSdk = 37
-        versionCode = 106
-        versionName = "2.5.4-Test"
+        versionCode = 109
+        versionName = "2.6.1"
         ndk {
             abiFilters.add("arm64-v8a")
         }
@@ -58,6 +58,9 @@ android {
                 storePassword = keystoreProps["storePassword"] as String
                 keyAlias = keystoreProps["keyAlias"] as String
                 keyPassword = keystoreProps["keyPassword"] as String
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
