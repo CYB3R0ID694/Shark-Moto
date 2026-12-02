@@ -757,14 +757,6 @@ object AppStrings {
         else -> "Pure black backgrounds in dark mode to save OLED battery"
     }
 
-    // Root Diagnostics & Export
-    fun rootDiagnostics(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "Root 环境诊断"
-        AppLanguage.RU -> "Диагностика Root окружения"
-        AppLanguage.PT -> "Diagnóstico do Ambiente Root"
-        else -> "Root Environment Diagnostics"
-    }
-
     fun exportKernelInfo(lang: AppLanguage): String = when (lang) {
         AppLanguage.ZH -> "导出内核诊断信息"
         AppLanguage.RU -> "Экспорт информации о ядре"
@@ -953,13 +945,6 @@ object AppStrings {
         else -> "Current version"
     }
 
-    fun latestVersionLabel(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "最新版本"
-        AppLanguage.RU -> "Новая версия"
-        AppLanguage.PT -> "Nova versão"
-        else -> "Latest version"
-    }
-
     fun updateNow(lang: AppLanguage): String = when (lang) {
         AppLanguage.ZH -> "立即更新"
         AppLanguage.RU -> "Обновить сейчас"
@@ -1008,20 +993,6 @@ object AppStrings {
         AppLanguage.RU -> "Сбор параметров ядра через Shizuku и отправка issue на GitHub"
         AppLanguage.PT -> "Colete dados do kernel via Shizuku e envie issue no GitHub"
         else -> "Inspect kernel parameters via Shizuku & request support on GitHub"
-    }
-
-    fun unsupportedKernelBannerTitle(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "当前内核尚未适配"
-        AppLanguage.RU -> "Текущее ядро не поддерживается"
-        AppLanguage.PT -> "Kernel atual não suportado"
-        else -> "Unsupported Kernel Detected"
-    }
-
-    fun unsupportedKernelBannerDesc(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "点击此处通过 Shizuku 执行自动化诊断，并将参数提交至 GitHub 请求添加支持。"
-        AppLanguage.RU -> "Нажмите здесь для запуска диагностики через Shizuku и отправки запроса на GitHub."
-        AppLanguage.PT -> "Toque aqui para executar o diagnóstico via Shizuku e solicitar suporte no GitHub."
-        else -> "Tap here to run automated Shizuku diagnostics and generate a GitHub support request."
     }
 
     fun actionDiagnoseAndReport(lang: AppLanguage): String = when (lang) {
@@ -1100,34 +1071,6 @@ object AppStrings {
         AppLanguage.RU -> "Получать экспериментальные сборки и предварительные версии"
         AppLanguage.PT -> "Receber compilações experimentais e versões prévias"
         else -> "Receive experimental builds and pre-releases"
-    }
-
-    fun syncProfiles(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "同步云端内核配置"
-        AppLanguage.RU -> "Синхронизировать профили ядра"
-        AppLanguage.PT -> "Sincronizar Perfis Online"
-        else -> "Sync Online Profiles"
-    }
-
-    fun syncProfilesSummary(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "从 GitHub 获取最新的设备支持配置"
-        AppLanguage.RU -> "Получить свежие профили устройств с GitHub"
-        AppLanguage.PT -> "Baixar perfis de dispositivos mais recentes do GitHub"
-        else -> "Fetch latest device profiles from GitHub"
-    }
-
-    fun syncProfilesSuccess(count: Int, lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "成功同步 $count 个内核配置！"
-        AppLanguage.RU -> "Синхронизировано профилей: $count!"
-        AppLanguage.PT -> "$count perfis sincronizados com sucesso!"
-        else -> "Successfully synchronized $count kernel profiles!"
-    }
-
-    fun syncProfilesFailed(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "同步云端配置失败，请检查网络"
-        AppLanguage.RU -> "Ошибка синхронизации профилей, проверьте сеть"
-        AppLanguage.PT -> "Falha ao sincronizar perfis, verifique a conexão"
-        else -> "Failed to sync profiles, check network"
     }
 
     fun parseBootImage(lang: AppLanguage): String = when (lang) {
@@ -1391,13 +1334,6 @@ object AppStrings {
         AppLanguage.RU -> "Защищено: OEM-патч перенесён"
         AppLanguage.PT -> "Seguro: Patch OEM Retroportado"
         else -> "Secure: Backported OEM Patch"
-    }
-
-    fun vulnVulnerable(lang: AppLanguage): String = when (lang) {
-        AppLanguage.ZH -> "存在漏洞"
-        AppLanguage.RU -> "Уязвимо"
-        AppLanguage.PT -> "Vulnerável"
-        else -> "Vulnerable"
     }
 
     fun vulnNeedsBootImg(lang: AppLanguage): String = when (lang) {

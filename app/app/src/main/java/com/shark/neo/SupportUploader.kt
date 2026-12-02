@@ -24,7 +24,8 @@ object SupportUploader {
     suspend fun uploadReport(
         kernelVersion: String,
         diagnosticReport: String = "",
-        customProfileJson: String? = null
+        customProfileJson: String? = null,
+        resolvedMarketName: String? = null
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             val token = resolveToken()
@@ -33,7 +34,7 @@ object SupportUploader {
                 throw IllegalStateException("Upload configuration not set")
             }
 
-            val marketName = DeviceNameResolver.resolveDeviceNameOnline()
+            val marketName = resolvedMarketName ?: DeviceNameResolver.resolveDeviceNameOnline()
             var displayDevice = DeviceNameResolver.formatDisplayDevice(marketName)
             var displayKernel = kernelVersion
             var displayFingerprint: String? = Build.FINGERPRINT

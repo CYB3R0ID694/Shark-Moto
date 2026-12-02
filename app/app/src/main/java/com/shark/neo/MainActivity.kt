@@ -2562,7 +2562,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Divider(startIndent = itemDividerIndent(), color = colors.divider)
                 Item(
-                    onClick = { copyAndOpenGithubIssues() },
+                    onClick = { submitGithubIssue() },
                     trailing = { Chevron() }
                 ) {
                     Row(
@@ -2717,111 +2717,6 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "This device runs kernel ${kernelVersion.split(".").firstOrNull() ?: "?"}.x which is below the minimum required version (6.x). This app only supports kernel 6.1 and above.",
-                            kind = CouiTextKind.PreferenceSummary,
-                            color = colors.summary
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun UnsupportedKernelBanner(onClick: () -> Unit) {
-        val dark = CouiTheme.isDark
-        val colors = CouiPageDefaults.themeColors(dark)
-        val amberBg = if (dark) Color(0xFF332500) else Color(0xFFFFF8E1)
-        val amberTint = Color(0xFFFFB300)
-
-        Group(colors = colors.copy(card = amberBg)) {
-            Item(
-                onClick = onClick,
-                trailing = { Chevron() }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AppIcon(
-                        icon = Icons.Filled.BugReport,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = amberTint
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.unsupportedKernelBannerTitle(appLanguage),
-                            kind = CouiTextKind.SectionTitle,
-                            color = colors.title
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = AppStrings.unsupportedKernelBannerDesc(appLanguage),
-                            kind = CouiTextKind.PreferenceSummary,
-                            color = colors.summary
-                        )
-                    }
-                }
-            }
-            Divider(startIndent = itemDividerIndent(), color = colors.divider)
-            Item(
-                onClick = { launchBootPicker() },
-                enabled = !parsingBoot,
-                trailing = { Chevron() }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AppIcon(
-                        icon = Icons.Filled.Memory,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = amberTint
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (parsingBoot) AppStrings.parsingBootTitle(appLanguage) else AppStrings.parseBootImage(appLanguage),
-                            kind = CouiTextKind.SectionTitle,
-                            color = colors.title
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = AppStrings.parseBootImageSummary(appLanguage),
-                            kind = CouiTextKind.PreferenceSummary,
-                            color = colors.summary
-                        )
-                    }
-                }
-            }
-            Divider(startIndent = itemDividerIndent(), color = colors.divider)
-            Item(
-                onClick = { uploadDiagnosticReport() },
-                enabled = !uploadingReport,
-                trailing = { Chevron() }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AppIcon(
-                        icon = Icons.Filled.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = amberTint
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (uploadingReport) AppStrings.submittingReport(appLanguage) else AppStrings.submitDeviceForSupport(appLanguage),
-                            kind = CouiTextKind.SectionTitle,
-                            color = colors.title
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "https://t.me/sharkmotosupport (Direct Telegram support)",
                             kind = CouiTextKind.PreferenceSummary,
                             color = colors.summary
                         )
@@ -3669,7 +3564,8 @@ class MainActivity : ComponentActivity() {
             val result = SupportUploader.uploadReport(
                 kernelVersion = targetKernel,
                 diagnosticReport = fullReport,
-                customProfileJson = customProfileJson
+                customProfileJson = customProfileJson,
+                resolvedMarketName = marketName
             )
             uploadingReport = false
             result.onSuccess {
@@ -3679,37 +3575,6 @@ class MainActivity : ComponentActivity() {
                 addLog("[support-upload] Failed: ${it.message}")
                 Toast.makeText(this@MainActivity, AppStrings.submitReportFailed(it.message ?: "unknown", appLanguage), Toast.LENGTH_LONG).show()
             }
-        }
-    }
-
-    private fun copyAndOpenGithubIssues() {
-        val combined = buildString {
-            appendLine("## Device Support Request")
-            appendLine("- Device: $deviceModel (${Build.MODEL} / ${Build.DEVICE})")
-            appendLine("- Kernel: `$kernelVersion`")
-            appendLine("- Security Patch: `${Build.VERSION.SECURITY_PATCH}`")
-            appendLine("- Fingerprint: `${Build.FINGERPRINT}`")
-            if (diagnosticOutput.isNotBlank()) {
-                appendLine()
-                appendLine("### Kernel Diagnostic")
-                appendLine("```")
-                appendLine(diagnosticOutput.take(3000))
-                appendLine("```")
-            }
-            if (lastBootLog.isNotBlank()) {
-                appendLine()
-                appendLine("### Boot Image Symbol Log")
-                appendLine("```")
-                appendLine(lastBootLog)
-                appendLine("```")
-            }
-        }
-        val cm = getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newPlainText("shark_support_report", combined))
-        Toast.makeText(this, "Logs copied! Paste them into the GitHub issue.", Toast.LENGTH_LONG).show()
-        runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/CYB3R0ID694/Shark-Moto/issues/new"))
-            startActivity(intent)
         }
     }
 
@@ -3787,15 +3652,6 @@ class MainActivity : ComponentActivity() {
                 elif [ -x "$nativeDir/libk61821.so" ] && echo "$kernelVersion" | grep -q "6.18.21"; then
                     echo "Executing libk61821.so probe:"
                     "$nativeDir/libk61821.so" probe 2>&1
-                elif [ -x "$nativeDir/libk61.so" ] && echo "$kernelVersion" | grep -q "6.1\."; then
-                    echo "Executing libk61.so probe:"
-                    "$nativeDir/libk61.so" probe 2>&1
-                elif echo "$kernelVersion" | grep -q "6.1\."; then
-                    echo "=== LINUX 6.1 SERIES KERNEL DETECTED ==="
-                    echo "Release: $kernelVersion"
-                    echo "Status: Linux 6.1 (Android 14 GKI) requires dedicated libk61 engine runner."
-                    echo "SELinux mode and tracefs parameters above are recorded for 6.1 porting."
-                    echo "Please share this diagnostic report on Telegram (@sharkmotosupport)."
                 else
                     echo "No matched native engine probe available for this kernel version."
                     echo "Please submit diagnostic output to Telegram or GitHub to request support profile."
@@ -5106,20 +4962,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readDeviceState(): Pair<Boolean, String> {
-        val p = PrivService.newProcess(
-            arrayOf("sh", "-c", "if grep -q '^kernelsu .* Live ' /proc/modules; then echo YES; elif timeout 3 su -c id 2>/dev/null | grep -q uid=0; then echo YES; else echo NO; fi; getenforce"),
-            shizukuEnv(), "/"
-        )
-        return try {
-            val lines = p.getInputStream()
-                .bufferedReader().readLines()
-            p.waitFor()
-            val active = lines.getOrNull(0)?.trim() == "YES"
-            val se = mapSelinux(lines.getOrNull(1)?.trim().orEmpty())
-            active to se
-        } finally {
-            p.close()
-        }
+        val (active, se) = JailbreakCore.readDeviceState()
+        return active to mapSelinux(se)
     }
 
     private fun updateAntiRootGuard(value: Boolean) {
@@ -5286,7 +5130,7 @@ class MainActivity : ComponentActivity() {
         hotSwitchBusy = true
         lifecycleScope.launch(Dispatchers.IO) {
             val pkg = resolveInstalledManagerPkg(kind)
-            if (!pkg.matches(Regex("^[a-zA-Z0-9._]+$"))) {
+            if (!pkg.matches(PKG_NAME_REGEX)) {
                 withContext(Dispatchers.Main) {
                     hotSwitchBusy = false
                     addLog("Hot switch failed: invalid package name $pkg")
@@ -5435,7 +5279,8 @@ class MainActivity : ComponentActivity() {
         busy = true
         val softReboot = softRebootAfter
         val startedAt = System.currentTimeMillis()
-        val activeLabel = if (resolveInstalledManagerPkg(manager) == ManagerKind.NEXT_SPOOFED.pkg) {
+        val targetPkg = resolveInstalledManagerPkg(manager)
+        val activeLabel = if (targetPkg == ManagerKind.NEXT_SPOOFED.pkg) {
             ManagerKind.NEXT_SPOOFED.fullLabel
         } else {
             manager.fullLabel
@@ -5459,9 +5304,7 @@ class MainActivity : ComponentActivity() {
                     addLog("No privileged backend (Stellar/Shizuku) running")
                     return@launch
                 }
-                val (alreadyActive, _) = readDeviceState()
-                val targetPkg = resolveInstalledManagerPkg(manager)
-                if (!targetPkg.matches(Regex("^[a-zA-Z0-9._]+$"))) {
+                if (!targetPkg.matches(PKG_NAME_REGEX)) {
                     addLog("Invalid manager package name: $targetPkg")
                     return@launch
                 }
@@ -5679,7 +5522,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isPackageInstalled(pkg: String): Boolean {
-        if (!pkg.matches(Regex("^[a-zA-Z0-9._]+$"))) return false
+        if (!pkg.matches(PKG_NAME_REGEX)) return false
         if (runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess) return true
         return runCatching {
             val (rc, out) = runRootCommand("pm path '$pkg' 2>/dev/null", 5)
@@ -5755,5 +5598,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val REQ_SHIZUKU = 1001
         private const val REQ_NOTIFICATIONS = 1002
+        private val PKG_NAME_REGEX = Regex("^[a-zA-Z0-9._]+$")
     }
 }

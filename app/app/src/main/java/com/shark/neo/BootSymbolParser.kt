@@ -159,10 +159,17 @@ object BootSymbolParser {
         return bos.toByteArray()
     }
 
+    private val ANDROID_MAGIC = "ANDROID!".toByteArray(Charsets.US_ASCII)
+
+    private fun startsWithAndroidMagic(data: ByteArray): Boolean {
+        if (data.size < 8) return false
+        for (i in ANDROID_MAGIC.indices) if (data[i] != ANDROID_MAGIC[i]) return false
+        return true
+    }
+
     fun extractForVulnScan(data: ByteArray): KernelExtract? {
         val kernelBytes: ByteArray = when {
-            data.size >= 8 && data.take(8).toByteArray().contentEquals("ANDROID!".toByteArray(Charsets.US_ASCII)) ->
-                extractFromBootImg(data) ?: return null
+            startsWithAndroidMagic(data) -> extractFromBootImg(data) ?: return null
             else -> data
         }
         val decompressed = decompressKernel(kernelBytes) ?: return null
@@ -201,7 +208,8 @@ object BootSymbolParser {
         }
 
         // Check if text symbol file (e.g. ic-syms.txt)
-        val textHeader = runCatching { String(data.take(1024).toByteArray(), Charsets.UTF_8) }.getOrNull() ?: ""
+        val headerLen = minOf(data.size, 1024)
+        val textHeader = runCatching { String(data, 0, headerLen, Charsets.UTF_8) }.getOrNull() ?: ""
         if (textHeader.startsWith("#") || textHeader.contains("build=") || textHeader.contains("selinux_state=")) {
             return parseTextTable(String(data, Charsets.UTF_8), filename)
         }
@@ -209,7 +217,7 @@ object BootSymbolParser {
         // Check container / extract kernel
         val kernelBytes: ByteArray = when {
             // Android Boot Image (v0 - v4)
-            data.size >= 8 && data.take(8).toByteArray().contentEquals("ANDROID!".toByteArray(Charsets.US_ASCII)) -> {
+            startsWithAndroidMagic(data) -> {
                 val buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
                 val kSize = buf.getInt(8).toLong() and 0xFFFFFFFFL
                 if (kSize == 0L) {
@@ -284,10 +292,8 @@ object BootSymbolParser {
     }
 
     private fun extractFromBootImg(data: ByteArray): ByteArray? {
+        if (!startsWithAndroidMagic(data)) return null
         val buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        val magic = ByteArray(8)
-        buf.get(magic)
-        if (!magic.contentEquals("ANDROID!".toByteArray(Charsets.US_ASCII))) return null
 
         val kernelSize = buf.getInt(8).toLong() and 0xFFFFFFFFL
         val headerVersion = if (data.size >= 44) buf.getInt(40) else 0
@@ -355,33 +361,87 @@ object BootSymbolParser {
     }
 
     private fun tryDecompressAtOffset(data: ByteArray, off: Int): ByteArray? {
-        val slice = if (off == 0) data else data.copyOfRange(off, data.size)
-        if (slice.size < 4) return null
+        val remaining = data.size - off
+        if (remaining < 4) return null
 
         // LZ4 legacy frame: 0x02 0x21 0x4c 0x18
-        if (slice[0] == 0x02.toByte() && slice[1] == 0x21.toByte() && slice[2] == 0x4c.toByte() && slice[3] == 0x18.toByte()) {
+        if (data[off] == 0x02.toByte() && data[off + 1] == 0x21.toByte() && data[off + 2] == 0x4c.toByte() && data[off + 3] == 0x18.toByte()) {
+            val slice = if (off == 0) data else data.copyOfRange(off, data.size)
             return decodeLz4Legacy(slice)
         }
 
         // LZ4 standard frame (Samsung .lz4 / OEM): 0x04 0x22 0x4d 0x18
-        if (slice[0] == 0x04.toByte() && slice[1] == 0x22.toByte() && slice[2] == 0x4d.toByte() && slice[3] == 0x18.toByte()) {
+        if (data[off] == 0x04.toByte() && data[off + 1] == 0x22.toByte() && data[off + 2] == 0x4d.toByte() && data[off + 3] == 0x18.toByte()) {
+            val slice = if (off == 0) data else data.copyOfRange(off, data.size)
             return decodeLz4Frame(slice)
         }
 
         // Gzip: 0x1f 0x8b
-        if (slice[0] == 0x1f.toByte() && slice[1] == 0x8b.toByte()) {
+        if (data[off] == 0x1f.toByte() && data[off + 1] == 0x8b.toByte()) {
             return runCatching {
-                GZIPInputStream(ByteArrayInputStream(slice)).use { it.readBytes() }
+                GZIPInputStream(ByteArrayInputStream(data, off, remaining)).use { it.readBytes() }
             }.getOrNull()
         }
 
         // Raw ARM64 kernel (ARM\x64 at 0x38)
-        if (slice.size > 0x40 && slice[0x38] == 'A'.code.toByte() && slice[0x39] == 'R'.code.toByte() &&
-            slice[0x3a] == 'M'.code.toByte() && slice[0x3b] == 0x64.toByte()) {
-            return slice
+        if (remaining > 0x40 && data[off + 0x38] == 'A'.code.toByte() && data[off + 0x39] == 'R'.code.toByte() &&
+            data[off + 0x3a] == 'M'.code.toByte() && data[off + 0x3b] == 0x64.toByte()) {
+            return if (off == 0) data else data.copyOfRange(off, data.size)
         }
 
         return null
+    }
+
+    private class Lz4Out(var buf: ByteArray, var size: Int) {
+        fun ensure(need: Int) {
+            if (size + need > buf.size) {
+                var cap = buf.size * 2
+                while (size + need > cap) cap *= 2
+                buf = buf.copyOf(cap)
+            }
+        }
+    }
+
+    private fun decodeLz4Block(src: ByteArray, p0: Int, blkEnd: Int, out: Lz4Out, dictBase: Int): Boolean {
+        var p = p0
+        while (p < blkEnd) {
+            val token = src[p++].toInt() and 0xff
+            var ll = token ushr 4
+            if (ll == 15) {
+                var s: Int
+                do {
+                    if (p >= blkEnd) return false
+                    s = src[p++].toInt() and 0xff
+                    ll += s
+                } while (s == 255)
+            }
+            if (p + ll > blkEnd) return false
+            out.ensure(ll)
+            System.arraycopy(src, p, out.buf, out.size, ll)
+            out.size += ll
+            p += ll
+            if (p >= blkEnd) break
+            if (p + 2 > blkEnd) return false
+            val offset = (src[p].toInt() and 0xff) or ((src[p + 1].toInt() and 0xff) shl 8)
+            p += 2
+            if (offset == 0) return false
+            var ml = (token and 0x0f) + 4
+            if ((token and 0x0f) == 15) {
+                var s: Int
+                do {
+                    if (p >= blkEnd) return false
+                    s = src[p++].toInt() and 0xff
+                    ml += s
+                } while (s == 255)
+            }
+            out.ensure(ml)
+            val copyStart = out.size - offset
+            if (copyStart < dictBase) return false
+            for (m in 0 until ml) {
+                out.buf[out.size++] = out.buf[copyStart + (m % offset)]
+            }
+        }
+        return true
     }
 
     /**
@@ -391,7 +451,7 @@ object BootSymbolParser {
         if (src.size < 7) return null
         var pos = 4
         val flg = src[pos++].toInt() and 0xff
-        val bd = src[pos++].toInt() and 0xff
+        @Suppress("UNUSED_VARIABLE") val bd = src[pos++].toInt() and 0xff
         val hasContentSize = (flg and 0x08) != 0
         val hasDictId = (flg and 0x01) != 0
         val blockChecksum = (flg and 0x10) != 0
@@ -402,15 +462,7 @@ object BootSymbolParser {
         if (pos >= src.size) return null
         pos++ // Header checksum
 
-        var outBuf = ByteArray(maxOf(src.size * 3, 64 * 1024 * 1024))
-        var outSize = 0
-        fun ensureCap(need: Int) {
-            if (outSize + need > outBuf.size) {
-                var newCap = outBuf.size * 2
-                while (outSize + need > newCap) newCap *= 2
-                outBuf = outBuf.copyOf(newCap)
-            }
-        }
+        val out = Lz4Out(ByteArray(maxOf(src.size * 3, 4 * 1024 * 1024)), 0)
 
         while (pos + 4 <= src.size) {
             val rawSz = (src[pos].toInt() and 0xff) or
@@ -424,71 +476,24 @@ object BootSymbolParser {
             if (bsz <= 0 || pos + bsz > src.size) return null
 
             if (uncompressed) {
-                ensureCap(bsz)
-                System.arraycopy(src, pos, outBuf, outSize, bsz)
-                outSize += bsz
+                out.ensure(bsz)
+                System.arraycopy(src, pos, out.buf, out.size, bsz)
+                out.size += bsz
             } else {
-                var p = pos
-                val blkEnd = pos + bsz
-                val dictBase = if (blockIndep) outSize else 0
-                while (p < blkEnd) {
-                    val token = src[p++].toInt() and 0xff
-                    var ll = token ushr 4
-                    if (ll == 15) {
-                        var s: Int
-                        do {
-                            if (p >= blkEnd) return null
-                            s = src[p++].toInt() and 0xff
-                            ll += s
-                        } while (s == 255)
-                    }
-                    if (p + ll > blkEnd) return null
-                    ensureCap(ll)
-                    System.arraycopy(src, p, outBuf, outSize, ll)
-                    outSize += ll
-                    p += ll
-                    if (p >= blkEnd) break
-                    if (p + 2 > blkEnd) return null
-                    val offset = (src[p].toInt() and 0xff) or ((src[p + 1].toInt() and 0xff) shl 8)
-                    p += 2
-                    if (offset == 0) return null
-                    var ml = (token and 0x0f) + 4
-                    if ((token and 0x0f) == 15) {
-                        var s: Int
-                        do {
-                            if (p >= blkEnd) return null
-                            s = src[p++].toInt() and 0xff
-                            ml += s
-                        } while (s == 255)
-                    }
-                    ensureCap(ml)
-                    val copyStart = outSize - offset
-                    if (copyStart < dictBase) return null
-                    for (m in 0 until ml) {
-                        outBuf[outSize++] = outBuf[copyStart + (m % offset)]
-                    }
-                }
+                val dictBase = if (blockIndep) out.size else 0
+                if (!decodeLz4Block(src, pos, pos + bsz, out, dictBase)) return null
             }
             pos += bsz
             if (blockChecksum) pos += 4
         }
         if (contentChecksum && pos + 4 <= src.size) pos += 4
-        return outBuf.copyOf(outSize)
+        return out.buf.copyOf(out.size)
     }
 
     private fun decodeLz4Legacy(src: ByteArray): ByteArray? {
         var i = 4
         val n = src.size
-        var outBuf = ByteArray(maxOf(n * 3, 64 * 1024 * 1024))
-        var outSize = 0
-
-        fun ensureCapacity(needed: Int) {
-            if (outSize + needed > outBuf.size) {
-                var newCap = outBuf.size * 2
-                while (outSize + needed > newCap) newCap *= 2
-                outBuf = outBuf.copyOf(newCap)
-            }
-        }
+        val out = Lz4Out(ByteArray(maxOf(n * 3, 4 * 1024 * 1024)), 0)
 
         while (i + 4 <= n) {
             val bsz = (src[i].toInt() and 0xff) or
@@ -498,55 +503,10 @@ object BootSymbolParser {
             i += 4
             if (bsz == 0) break
             if (i + bsz > n) return null
-
-            val blk = src
-            var p = i
-            val blkEnd = i + bsz
-
-            while (p < blkEnd) {
-                val token = blk[p++].toInt() and 0xff
-                var ll = token ushr 4
-                if (ll == 15) {
-                    var s: Int
-                    do {
-                        if (p >= blkEnd) return null
-                        s = blk[p++].toInt() and 0xff
-                        ll += s
-                    } while (s == 255)
-                }
-                if (p + ll > blkEnd) return null
-                ensureCapacity(ll)
-                System.arraycopy(blk, p, outBuf, outSize, ll)
-                outSize += ll
-                p += ll
-
-                if (p >= blkEnd) break
-                if (p + 2 > blkEnd) return null
-
-                val offset = (blk[p].toInt() and 0xff) or ((blk[p + 1].toInt() and 0xff) shl 8)
-                p += 2
-                if (offset == 0) return null
-
-                var ml = (token and 0x0f) + 4
-                if ((token and 0x0f) == 15) {
-                    var s: Int
-                    do {
-                        if (p >= blkEnd) return null
-                        s = blk[p++].toInt() and 0xff
-                        ml += s
-                    } while (s == 255)
-                }
-
-                ensureCapacity(ml)
-                val copyStart = outSize - offset
-                if (copyStart < 0) return null
-                for (m in 0 until ml) {
-                    outBuf[outSize++] = outBuf[copyStart + (m % offset)]
-                }
-            }
+            if (!decodeLz4Block(src, i, i + bsz, out, 0)) return null
             i += bsz
         }
-        return outBuf.copyOf(outSize)
+        return out.buf.copyOf(out.size)
     }
 
     fun scanKernelBanner(image: ByteArray): String? {
@@ -732,28 +692,29 @@ object BootSymbolParser {
     ): List<Pair<Byte, String>>? {
         val decoded = ArrayList<Pair<Byte, String>>(spans.size)
         val nameSet = HashSet<String>(spans.size)
+        var buf = ByteArray(512)
+        var bufLen: Int
 
         for ((pos, length) in spans) {
-            val out = ByteArrayOutputStream()
+            bufLen = 0
             for (p in pos until pos + length) {
                 val tokIdx = image[p].toInt() and 0xff
                 if (tokIdx >= tokens.size) return null
-                out.write(tokens[tokIdx])
+                val tok = tokens[tokIdx]
+                if (bufLen + tok.size > buf.size) buf = buf.copyOf(maxOf(buf.size * 2, bufLen + tok.size))
+                System.arraycopy(tok, 0, buf, bufLen, tok.size)
+                bufLen += tok.size
             }
-            val expanded = out.toByteArray()
-            if (expanded.isEmpty() || expanded.size > 4096) return null
+            if (bufLen < 2 || bufLen > 4096) return null
 
-            val kind = expanded[0]
+            val kind = buf[0]
             if (kind !in SYMBOL_TYPES) return null
 
-            val nameBytes = expanded.copyOfRange(1, expanded.size)
-            if (nameBytes.isEmpty()) return null
-
-            for (b in nameBytes) {
-                val u = b.toInt() and 0xff
+            for (i in 1 until bufLen) {
+                val u = buf[i].toInt() and 0xff
                 if (u !in 0x21..0x7e) return null
             }
-            val name = String(nameBytes, Charsets.US_ASCII)
+            val name = String(buf, 1, bufLen - 1, Charsets.US_ASCII)
             decoded.add(Pair(kind, name))
             nameSet.add(name)
         }
@@ -996,7 +957,7 @@ object BootSymbolParser {
         val siteMask: String
     )
 
-    private fun resolveVeneer(image: ByteArray, addr: Long, baseAddr: Long): Long? {
+    internal fun resolveVeneer(image: ByteArray, addr: Long, baseAddr: Long): Long? {
         val off = (addr - baseAddr).toInt()
         if (off < 0 || off + 12 > image.size) return null
         val insn0 = readI32(image, off)
@@ -1175,7 +1136,7 @@ object BootSymbolParser {
                 ((bytes[offset + 3].toLong() and 0xFF) shl 24)
     }
 
-    private fun readI32(bytes: ByteArray, offset: Int): Int {
+    internal fun readI32(bytes: ByteArray, offset: Int): Int {
         if (offset + 4 > bytes.size) return 0
         return (bytes[offset].toInt() and 0xFF) or
                 ((bytes[offset + 1].toInt() and 0xFF) shl 8) or

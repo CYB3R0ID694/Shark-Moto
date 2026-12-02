@@ -265,7 +265,7 @@ object DeviceNameResolver {
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 4000
                     readTimeout = 4000
-                    setRequestProperty("User-Agent", "SharkNeo/2.5.5 (https://github.com/CYB3R0ID694/Shark-Moto)")
+                    setRequestProperty("User-Agent", "SharkNeo/${BuildConfig.VERSION_NAME} (https://github.com/CYB3R0ID694/Shark-Moto)")
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()

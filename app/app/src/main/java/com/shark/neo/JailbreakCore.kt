@@ -92,8 +92,10 @@ object JailbreakCore {
         else -> null
     }
 
+    private val KMI_REGEX = Regex("""(\d+\.\d+)\.\d+-android(\d+)""")
+
     fun kmiFor(kind: String, release: String): String {
-        val m = Regex("""(\d+\.\d+)\.\d+-android(\d+)""").find(release)
+        val m = KMI_REGEX.find(release)
         if (m != null) return "android${m.groupValues[2]}-${m.groupValues[1]}"
         return when (kind) {
             "CVE6689", "CVE66118", "CVE66127" -> "android15-6.6"
@@ -222,13 +224,6 @@ object JailbreakCore {
     fun resolveDeviceName(kernel: String? = null): String {
         return DeviceNameResolver.getCachedOrLocalDeviceName(null, kernel)
     }
-
-    private fun getSystemProperty(key: String): String = runCatching {
-        val p = Runtime.getRuntime().exec(arrayOf("/system/bin/getprop", key))
-        val text = p.inputStream.bufferedReader().use { it.readText() }.trim()
-        p.waitFor()
-        text
-    }.getOrDefault("")
 
     data class EnvConfig(
         val kind: String,
@@ -490,17 +485,18 @@ object JailbreakCore {
     }
 
     fun isOtaBlocked(runShell: (String) -> Pair<Int, String>): Boolean {
-        val targets = listOf(
+        val targets = setOf(
             "com.google.android.gms", "com.oplus.ota", "com.android.updater",
             "com.motorola.ccc.ota", "com.bbk.updater", "com.wssyncmldm",
             "com.sec.android.soagent", "com.huawei.android.hwouc", "com.hihonor.ouc",
             "com.nothing.update", "com.transsion.systemupdate", "com.zte.zdm", "com.asus.fota"
         )
-        for (pkg in targets) {
-            val (rc, out) = runShell("pm list packages -d 2>/dev/null | grep '$pkg'")
-            if (rc == 0 && out.isNotBlank()) return true
+        val (rc, out) = runShell("pm list packages -d 2>/dev/null")
+        if (rc != 0) return false
+        return out.lineSequence().any { line ->
+            val pkg = line.removePrefix("package:").trim()
+            pkg in targets
         }
-        return false
     }
 
     fun isSecurityPatchPatched(patchLevel: String = Build.VERSION.SECURITY_PATCH, engineKind: String? = null): Boolean {
