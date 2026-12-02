@@ -1356,4 +1356,82 @@ object AppStrings {
         AppLanguage.PT -> "Perfis Dinâmicos e Atualizações"
         else -> "Dynamic Profiles & Updates"
     }
+
+    // Vulnerability Status Card
+    fun vulnStatusTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "漏洞状态"
+        AppLanguage.RU -> "Статус уязвимости"
+        AppLanguage.PT -> "Estado da Vulnerabilidade"
+        else -> "Vulnerability Status"
+    }
+
+    fun vulnSecurePatched(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "安全：已通过系统更新修补"
+        AppLanguage.RU -> "Защищено: исправлено обновлением"
+        AppLanguage.PT -> "Seguro: Corrigido via Atualização"
+        else -> "Secure: Patched via System Update"
+    }
+
+    fun vulnSecureVersion(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "安全：内核版本已修复"
+        AppLanguage.RU -> "Защищено: версия ядра исправлена"
+        AppLanguage.PT -> "Seguro: Versão do Kernel Corrigida"
+        else -> "Secure: Kernel Version Patched"
+    }
+
+    fun vulnSecureTooOld(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "安全：内核早于漏洞引入"
+        AppLanguage.RU -> "Защищено: ядро старше уязвимости"
+        AppLanguage.PT -> "Seguro: Kernel Anterior à Vulnerabilidade"
+        else -> "Secure: Kernel Predates Vulnerability"
+    }
+
+    fun vulnSecureBackported(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "安全：OEM 已回移修复补丁"
+        AppLanguage.RU -> "Защищено: OEM-патч перенесён"
+        AppLanguage.PT -> "Seguro: Patch OEM Retroportado"
+        else -> "Secure: Backported OEM Patch"
+    }
+
+    fun vulnVulnerable(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "存在漏洞"
+        AppLanguage.RU -> "Уязвимо"
+        AppLanguage.PT -> "Vulnerável"
+        else -> "Vulnerable"
+    }
+
+    fun vulnNeedsBootImg(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "需要 boot.img 深度验证"
+        AppLanguage.RU -> "Требуется проверка boot.img"
+        AppLanguage.PT -> "Necessita Verificação boot.img"
+        else -> "Needs boot.img Verification"
+    }
+
+    fun vulnStepPatch(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "步骤 1：安全补丁级别"
+        AppLanguage.RU -> "Шаг 1: Уровень патча"
+        AppLanguage.PT -> "Passo 1: Nível do Patch"
+        else -> "Step 1: Security Patch Level"
+    }
+
+    fun vulnStepKernel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "步骤 2：内核版本范围"
+        AppLanguage.RU -> "Шаг 2: Диапазон версий ядра"
+        AppLanguage.PT -> "Passo 2: Faixa de Versão do Kernel"
+        else -> "Step 2: Kernel Version Range"
+    }
+
+    fun vulnStepFirmware(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "步骤 3：固件二进制扫描"
+        AppLanguage.RU -> "Шаг 3: Сканирование прошивки"
+        AppLanguage.PT -> "Passo 3: Verificação do Firmware"
+        else -> "Step 3: Firmware Binary Scan"
+    }
+
+    fun vulnScanAction(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ZH -> "扫描 boot.img"
+        AppLanguage.RU -> "Сканировать boot.img"
+        AppLanguage.PT -> "Verificar boot.img"
+        else -> "Scan boot.img"
+    }
 }

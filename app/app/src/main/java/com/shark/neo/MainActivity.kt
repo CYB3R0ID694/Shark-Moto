@@ -72,6 +72,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
@@ -86,6 +87,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -94,6 +96,8 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveModerator
 import androidx.compose.material.icons.filled.RestartAlt
@@ -106,6 +110,8 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -324,6 +330,14 @@ class MainActivity : ComponentActivity() {
     private var blockOtaUpdates by mutableStateOf(false)
     private var patchLevelDialogVisible by mutableStateOf(false)
     private var patchWarningDismissed by mutableStateOf(false)
+    private var vulnResult by mutableStateOf<VulnResult?>(null)
+    private var vulnScanning by mutableStateOf(false)
+
+    private val vulnScanLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) runVulnScan(uri)
+    }
 
     private val bootPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -560,6 +574,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         refreshStaticStateAsync()
+        initVulnCheck()
         refreshKsuAsync()
         setContent {
             CouiTheme(darkTheme = isSystemInDarkTheme()) {
@@ -2005,6 +2020,11 @@ class MainActivity : ComponentActivity() {
                     PatchedFirmwareBanner(onClick = { patchLevelDialogVisible = true })
                 }
             }
+            if (vulnResult != null) {
+                item {
+                    VulnerabilityStatusCard()
+                }
+            }
             item {
                 PrimaryActionCard()
             }
@@ -2025,6 +2045,131 @@ class MainActivity : ComponentActivity() {
                     selinux = selinuxText
                 )
             }
+        }
+    }
+
+    @Composable
+    private fun VulnerabilityStatusCard() {
+        val dark = CouiTheme.isDark
+        val colors = CouiPageDefaults.themeColors(dark)
+        val r = vulnResult ?: return
+
+        val isSecure = r.status in setOf(
+            VulnStatus.SECURE_PATCHED, VulnStatus.SECURE_VERSION,
+            VulnStatus.SECURE_TOO_OLD, VulnStatus.SECURE_BACKPORTED
+        )
+        val isVuln = r.status == VulnStatus.VULNERABLE
+        val needsScan = r.status == VulnStatus.NEEDS_BOOT_IMG
+
+        val (bg, tint, label) = when {
+            isSecure -> Triple(
+                if (dark) Color(0xFF0D2818) else Color(0xFFE8F5E9),
+                Color(0xFF4CAF50),
+                when (r.status) {
+                    VulnStatus.SECURE_PATCHED -> AppStrings.vulnSecurePatched(appLanguage)
+                    VulnStatus.SECURE_VERSION -> AppStrings.vulnSecureVersion(appLanguage)
+                    VulnStatus.SECURE_TOO_OLD -> AppStrings.vulnSecureTooOld(appLanguage)
+                    VulnStatus.SECURE_BACKPORTED -> AppStrings.vulnSecureBackported(appLanguage)
+                    else -> ""
+                }
+            )
+            isVuln -> Triple(
+                if (dark) Color(0xFF2D0A0A) else Color(0xFFFFEBEE),
+                Color(0xFFF44336),
+                AppStrings.vulnVulnerable(appLanguage)
+            )
+            needsScan -> Triple(
+                if (dark) Color(0xFF332500) else Color(0xFFFFF8E1),
+                Color(0xFFFFB300),
+                AppStrings.vulnNeedsBootImg(appLanguage)
+            )
+            else -> Triple(colors.card, colors.title, "...")
+        }
+
+        val stepsDone = r.stepCompleted
+        val icon = when {
+            isSecure -> Icons.Filled.VerifiedUser
+            isVuln -> Icons.Filled.Warning
+            needsScan -> Icons.Filled.Search
+            else -> Icons.Filled.HelpOutline
+        }
+
+        Group(colors = colors.copy(card = bg)) {
+            Item {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AppIcon(icon, null, Modifier.size(28.dp), tint = tint)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = AppStrings.vulnStatusTitle(appLanguage),
+                                kind = CouiTextKind.SectionTitle,
+                                color = colors.title
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(text = label, kind = CouiTextKind.PreferenceSummary, color = tint)
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Step indicators
+                    StepRow(AppStrings.vulnStepPatch(appLanguage), stepsDone >= 1, isSecure && stepsDone == 1, colors.title, colors.summary)
+                    StepRow(AppStrings.vulnStepKernel(appLanguage), stepsDone >= 2, isSecure && stepsDone == 2, colors.title, colors.summary)
+                    StepRow(
+                        AppStrings.vulnStepFirmware(appLanguage),
+                        stepsDone >= 3,
+                        isSecure && stepsDone == 3,
+                        colors.title, colors.summary
+                    )
+
+                    if (needsScan && !vulnScanning) {
+                        Spacer(Modifier.height(8.dp))
+                        Item(onClick = { vulnScanLauncher.launch(arrayOf("*/*")) }) {
+                            Text(
+                                text = AppStrings.vulnScanAction(appLanguage),
+                                kind = CouiTextKind.PreferenceTitle,
+                                color = tint,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    if (vulnScanning) {
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(tint.copy(alpha = 0.3f))
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StepRow(label: String, reached: Boolean, resolved: Boolean, titleColor: Color, summaryColor: Color) {
+        Row(
+            modifier = Modifier.padding(start = 40.dp, top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val stepIcon = when {
+                resolved -> Icons.Filled.CheckCircle
+                reached -> Icons.Filled.RadioButtonChecked
+                else -> Icons.Filled.RadioButtonUnchecked
+            }
+            val stepTint = when {
+                resolved -> Color(0xFF4CAF50)
+                reached -> titleColor
+                else -> summaryColor.copy(alpha = 0.4f)
+            }
+            AppIcon(stepIcon, null, Modifier.size(16.dp), tint = stepTint)
+            Text(text = label, kind = CouiTextKind.PreferenceSummary, color = if (reached) titleColor else summaryColor.copy(alpha = 0.5f))
         }
     }
 
@@ -4490,6 +4635,9 @@ class MainActivity : ComponentActivity() {
             logs.add(stamped)
             if (logs.size > 4000) logs.removeRange(0, logs.size - 4000)
         }
+        if (line.contains("FAIL=probe") && line.contains("mismatch")) {
+            addLog("[hint] No profile found for this kernel. Import your device's boot.img to generate one automatically.")
+        }
     }
 
     private fun refreshHistory() {
@@ -4745,6 +4893,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resolveDeviceName(): String = JailbreakCore.resolveDeviceName(kernelVersion)
+
+    private fun initVulnCheck() {
+        val result = VulnerabilityChecker.evaluate(kernelVersion)
+        vulnResult = result
+        if (result.status == VulnStatus.NEEDS_BOOT_IMG)
+            addLog("[vuln] Steps 1-2 done: ${result.detail} — boot.img scan needed")
+        else
+            addLog("[vuln] ${result.status}: ${result.detail}")
+    }
+
+    private fun runVulnScan(uri: android.net.Uri) {
+        vulnScanning = true
+        addLog("[vuln] Step 3: scanning boot.img...")
+        lifecycleScope.launch(Dispatchers.IO) {
+            val bytes = runCatching {
+                contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes == null || bytes.size < 64) {
+                withContext(Dispatchers.Main) {
+                    vulnScanning = false
+                    addLog("[vuln] Failed to read boot.img")
+                }
+                return@launch
+            }
+            val extract = BootSymbolParser.extractForVulnScan(bytes)
+            if (extract == null) {
+                withContext(Dispatchers.Main) {
+                    vulnScanning = false
+                    addLog("[vuln] Failed to extract kernel/kallsyms from boot.img")
+                }
+                return@launch
+            }
+            val result = VulnerabilityChecker.checkFirmware(extract.symbols, extract.image, extract.baseAddr)
+            withContext(Dispatchers.Main) {
+                vulnResult = result
+                vulnScanning = false
+                addLog("[vuln] Step 3 result: ${result.status} — ${result.detail}")
+            }
+        }
+    }
 
     private fun refreshStaticStateAsync() {
         lifecycleScope.launch(Dispatchers.IO) {

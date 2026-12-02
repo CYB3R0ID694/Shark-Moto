@@ -24,6 +24,13 @@ sealed class ParseResult {
     data class Error(val message: String) : ParseResult()
 }
 
+data class KernelExtract(
+    val image: ByteArray,
+    val baseAddr: Long,
+    val symbols: Map<String, Long>,
+    val banner: String
+)
+
 object BootSymbolParser {
     private const val TAG = "BootSymbolParser"
     private const val ALIGN = 8
@@ -127,6 +134,19 @@ object BootSymbolParser {
             bos.write(buffer, 0, read)
         }
         return bos.toByteArray()
+    }
+
+    fun extractForVulnScan(data: ByteArray): KernelExtract? {
+        val kernelBytes: ByteArray = when {
+            data.size >= 8 && data.take(8).toByteArray().contentEquals("ANDROID!".toByteArray(Charsets.US_ASCII)) ->
+                extractFromBootImg(data) ?: return null
+            else -> data
+        }
+        val decompressed = decompressKernel(kernelBytes) ?: return null
+        val banner = scanKernelBanner(decompressed) ?: return null
+        val syms = recoverKallsyms(decompressed) ?: return null
+        val baseAddr = syms["_text"] ?: return null
+        return KernelExtract(decompressed, baseAddr, syms, banner)
     }
 
     fun parseBytes(data: ByteArray, filename: String): ParseResult {
@@ -1140,12 +1160,28 @@ object BootSymbolParser {
         }
 
         // 2. Check if filename contains a device name (e.g. RMX3867_boot.img, realme_boot.img)
-        val cleanName = filename.substringAfterLast('/').substringAfterLast(':').substringBeforeLast(".")
-        val ignoreWords = setOf("boot", "image", "kernel", "img", "primary", "download", "downloads", "ringtones", "raw", "unknown")
-        val parts = cleanName.split("_", "-", " ", "/", ":").filter {
-            it.isNotBlank() && it.lowercase(java.util.Locale.ROOT) !in ignoreWords
+        val stripped = filename
+            .removePrefix("primary:")
+            .removePrefix("content:")
+            .substringAfterLast('/')
+            .substringAfterLast(':')
+            .substringBeforeLast(".")
+        val ignoreWords = setOf(
+            "boot", "image", "kernel", "img", "primary", "download", "downloads",
+            "ringtones", "raw", "unknown", "extracted", "otapulsedownloader",
+            "payloaddumper", "telegram", "storage", "emulated", "firmware",
+            "ota", "document", "clouddrive", "imported", "patched", "sign",
+            "payload", "bin", "0", "1", "2"
+        )
+        val parts = stripped.split("_", "-", " ", "/", ":", "\\").filter {
+            val lc = it.lowercase(java.util.Locale.ROOT)
+            it.isNotBlank() && lc !in ignoreWords &&
+                !lc.matches(Regex("""\d+\.\d+\.\d+.*""")) &&
+                !lc.matches(Regex("""[0-9a-f]{10,}""")) &&
+                !lc.matches(Regex("""\d{8,}""")) &&
+                !lc.matches(Regex("""\(?\d+\)?"""))
         }
-        if (parts.isNotEmpty()) {
+        if (parts.isNotEmpty() && parts.any { it.length > 2 }) {
             return parts.joinToString(" ")
         }
 

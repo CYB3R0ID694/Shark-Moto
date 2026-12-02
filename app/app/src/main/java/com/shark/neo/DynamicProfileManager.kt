@@ -115,18 +115,27 @@ object DynamicProfileManager {
             if (gErr != null) return ValidationResult(false, gErr)
         }
 
-        if (profile.timerSite.isNotBlank() && profile.timerSite != "0x0" && profile.timerSite != "0") {
-            val (timerSite, tErr) = parseHex("timer_site", profile.timerSite)
-            if (tErr != null) return ValidationResult(false, tErr)
+        val timerClean = profile.timerSite.removePrefix("0x").removePrefix("0X").trim()
+        val timerVal = timerClean.toULongOrNull(16) ?: 0uL
+        if (timerVal == 0uL) {
+            return ValidationResult(false, "timer_site is zero or missing — exploit cannot run without it")
+        }
+        val (timerSite, tErr) = parseHex("timer_site", profile.timerSite)
+        if (tErr != null) return ValidationResult(false, tErr)
 
-            val tLowClean = profile.timerLow21.removePrefix("0x").removePrefix("0X").trim()
-            val tLow = tLowClean.toULongOrNull(16)
-            if (tLow != null) {
-                val expectedLow21 = timerSite and 0x1fffffu
-                if (tLow != expectedLow21) {
-                    return ValidationResult(false, "timer_low21 (0x${tLow.toString(16)}) does not match timer_site low-21 bits (0x${expectedLow21.toString(16)})")
-                }
+        val tLowClean = profile.timerLow21.removePrefix("0x").removePrefix("0X").trim()
+        val tLow = tLowClean.toULongOrNull(16)
+        if (tLow != null) {
+            val expectedLow21 = timerSite and 0x1fffffu
+            if (tLow != expectedLow21) {
+                return ValidationResult(false, "timer_low21 (0x${tLow.toString(16)}) does not match timer_site low-21 bits (0x${expectedLow21.toString(16)})")
             }
+        }
+
+        val maskClean = profile.siteMask.removePrefix("0x").removePrefix("0X").trim()
+        val maskVal = maskClean.toULongOrNull(16) ?: 0uL
+        if (maskVal != 0uL && maskVal != 0xffffuL && maskVal != 0x1fffffuL) {
+            return ValidationResult(false, "site_mask (0x${maskVal.toString(16)}) must be 0xffff or 0x1fffff")
         }
 
         return ValidationResult(true)
@@ -263,8 +272,7 @@ object DynamicProfileManager {
                 }
                 val text = conn.inputStream.bufferedReader().use { it.readText() }
                 val loaded = loadFromJson(text)
-                val local = File(context.filesDir, FILE_NAME)
-                local.writeText(text)
+                saveProfiles(context)
                 loaded
             } finally {
                 conn.disconnect()
