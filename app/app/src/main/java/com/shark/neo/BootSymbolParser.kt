@@ -15,10 +15,10 @@ import java.util.zip.ZipInputStream
 
 sealed class ParseResult {
     data class Success(
-        val profile: DynamicKernelProfile,
         val banner: String,
         val symbolsCount: Int,
-        val details: String
+        val details: String,
+        val logText: String
     ) : ParseResult()
 
     data class Error(val message: String) : ParseResult()
@@ -222,39 +222,27 @@ object BootSymbolParser {
 
         val detectedModel = detectDeviceName(data, decompressed, filename)
 
-        val profile = DynamicKernelProfile(
-            release = banner,
-            model = "$detectedModel (Imported)",
-            engine = engine,
-            timerSite = "0x%x".format(timerSite),
-            timerLow21 = "0x%x".format(timerLow21),
-            copyLow21 = "0x%x".format(copyLow21),
-            selinuxState = "0x%x".format(selinuxState),
-            panicOnWarn = "0x%x".format(panicOnWarn),
-            rootUser = "0x%x".format(rootUser),
-            initUserNs = "0x%x".format(initUserNs),
-            initUcounts = "0x%x".format(initUcounts),
-            initGroups = "0x%x".format(initGroups),
-            siteMask = siteMask
-        )
-
         val details = buildString {
+            appendLine("Device: $detectedModel")
             appendLine("Kernel: $banner")
-            appendLine("Engine: $engine")
+            appendLine("Engine: $engine ($siteMask)")
             appendLine("selinux_state: 0x%x".format(selinuxState))
             appendLine("init_user_ns: 0x%x".format(initUserNs))
             appendLine("panic_on_warn: 0x%x".format(panicOnWarn))
+            appendLine("root_user: 0x%x".format(rootUser))
+            appendLine("init_ucounts: 0x%x".format(initUcounts))
+            appendLine("init_groups: 0x%x".format(initGroups))
             appendLine("timer_site: 0x%x (low21: 0x%x)".format(timerSite, timerLow21))
             appendLine("copy_low21: 0x%x".format(copyLow21))
-            if (rootUser == 0L) appendLine("WARNING: root_user not found in kallsyms — using C fallback")
-            if (initUcounts == 0L) appendLine("WARNING: init_ucounts not found in kallsyms — using C fallback")
-            if (initGroups == 0L) appendLine("WARNING: init_groups not found in kallsyms — using C fallback")
-            if (timerSite == 0L) appendLine("WARNING: timer call site not found — profile needs manual timer_site")
-            if (copyLow21 == 0L) appendLine("WARNING: copy call site not found — profile needs manual copy_low21")
+            if (rootUser == 0L) appendLine("WARNING: root_user not found in kallsyms")
+            if (initUcounts == 0L) appendLine("WARNING: init_ucounts not found in kallsyms")
+            if (initGroups == 0L) appendLine("WARNING: init_groups not found in kallsyms")
+            if (timerSite == 0L) appendLine("WARNING: timer call site not found")
+            if (copyLow21 == 0L) appendLine("WARNING: copy call site not found")
             appendLine("Total Symbols Recovered: ${syms.size}")
-        }
+        }.trimEnd()
 
-        return ParseResult.Success(profile, banner, syms.size, details)
+        return ParseResult.Success(banner, syms.size, details, details)
     }
 
     private fun extractFromBootImg(data: ByteArray): ByteArray? {
@@ -929,23 +917,22 @@ object BootSymbolParser {
 
         val (engine, timerSite, timerLow21, copyLow21, siteMask) = deriveEngineAndSites(banner, ByteArray(0), syms)
 
-        val profile = DynamicKernelProfile(
-            release = banner,
-            model = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL} ($filename)",
-            engine = engine,
-            timerSite = "0x%x".format(timerSite),
-            timerLow21 = "0x%x".format(timerLow21),
-            copyLow21 = "0x%x".format(copyLow21),
-            selinuxState = "0x%x".format(selinuxState),
-            panicOnWarn = "0x%x".format(panicOnWarn),
-            rootUser = "0x%x".format(rootUser),
-            initUserNs = "0x%x".format(initUserNs),
-            initUcounts = "0x%x".format(initUcounts),
-            initGroups = "0x%x".format(initGroups),
-            siteMask = siteMask
-        )
+        val details = buildString {
+            appendLine("Source: $filename")
+            appendLine("Kernel: $banner")
+            appendLine("Engine: $engine ($siteMask)")
+            appendLine("selinux_state: 0x%x".format(selinuxState))
+            appendLine("init_user_ns: 0x%x".format(initUserNs))
+            appendLine("panic_on_warn: 0x%x".format(panicOnWarn))
+            appendLine("root_user: 0x%x".format(rootUser))
+            appendLine("init_ucounts: 0x%x".format(initUcounts))
+            appendLine("init_groups: 0x%x".format(initGroups))
+            appendLine("timer_site: 0x%x (low21: 0x%x)".format(timerSite, timerLow21))
+            appendLine("copy_low21: 0x%x".format(copyLow21))
+            appendLine("Total Symbols Recovered: ${syms.size}")
+        }.trimEnd()
 
-        return ParseResult.Success(profile, banner, syms.size, "Imported from $filename (${syms.size} symbols)")
+        return ParseResult.Success(banner, syms.size, details, details)
     }
 
     private data class EngineSites(
@@ -1031,7 +1018,7 @@ object BootSymbolParser {
         // Default engine selection
         val engine = when {
             banner.contains("6.6.118") -> "CVE66118"
-            banner.contains("6.6.127") -> "CVE66127"
+            banner.contains("6.6.127") -> if (banner.contains("abogki")) "CVE66127" else "CVE66118"
             banner.contains("6.6.89") -> "CVE6689"
             banner.contains("6.12.58") -> "CVE61258"
             banner.contains("6.12.69") -> "CVE61269"

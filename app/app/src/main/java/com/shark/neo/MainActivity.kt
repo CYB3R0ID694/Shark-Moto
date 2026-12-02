@@ -29,6 +29,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -290,7 +295,6 @@ class MainActivity : ComponentActivity() {
     private var manager by mutableStateOf(ManagerKind.KERNELSU)
     private var kernelVersion by mutableStateOf("Unknown")
     private var kernelTooOld by mutableStateOf(false)
-    private var lastParsedProfile: DynamicKernelProfile? = null
     private var deviceModel by mutableStateOf("Unknown")
     private var selinuxText by mutableStateOf("Unknown")
     private var antiRootGuard by mutableStateOf(true)
@@ -316,11 +320,8 @@ class MainActivity : ComponentActivity() {
     private var diagnosticRunning by mutableStateOf(false)
     private var diagnosticOutput by mutableStateOf("")
     private var betaChannel by mutableStateOf(false)
-    private var syncingProfiles by mutableStateOf(false)
-    private var dynamicProfileCount by mutableStateOf(0)
     private var parsingBoot by mutableStateOf(false)
     private var parseResultDialog by mutableStateOf<ParseResult?>(null)
-    private var parsedDeviceModel by mutableStateOf("")
     private var softRebootDialogVisible by mutableStateOf(false)
     private var softRebooting by mutableStateOf(false)
     private var rerunBlockedDialogVisible by mutableStateOf(false)
@@ -537,8 +538,6 @@ class MainActivity : ComponentActivity() {
         languageChosen = prefs.getBoolean("language_chosen", legalAccepted)
         amoledBlack = prefs.getBoolean("amoled_black", false)
         safeModeModules = prefs.getBoolean("safe_mode_modules", false)
-        DynamicProfileManager.init(applicationContext)
-        dynamicProfileCount = DynamicProfileManager.profileCount()
         bypassRebootGuard = prefs.getBoolean("bypass_reboot_guard", BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true))
         if (bypassRebootGuard || BuildConfig.VERSION_NAME.contains("Test", ignoreCase = true)) {
             prefs.edit().remove("last_run_boot_id").apply()
@@ -950,35 +949,18 @@ class MainActivity : ComponentActivity() {
 
         Dialog(
             onDismissRequest = { parseResultDialog = null },
-            title = if (isSuccess) "Kernel Symbol Parser" else "Parser Error",
+            title = if (isSuccess) "Boot Symbol Log" else "Parser Error",
             confirmAction = CouiDialogAction(
                 text = AppStrings.close(appLanguage),
-                onClick = {
-                    if (isSuccess) {
-                        val p = (result as ParseResult.Success).profile
-                        val finalModel = parsedDeviceModel.trim().ifEmpty { p.model }
-                        if (finalModel != p.model) {
-                            val finalProfile = p.copy(model = finalModel)
-                            runCatching {
-                                DynamicProfileManager.addProfile(applicationContext, finalProfile)
-                            }
-                        }
-                    }
-                    parseResultDialog = null
-                },
+                onClick = { parseResultDialog = null },
                 style = CouiDialogActionStyle.Primary,
                 colors = CouiDialogDefaults.primaryActionColors(accent)
             ),
             dismissAction = if (isSuccess) CouiDialogAction(
                 text = AppStrings.submitProfileToGroup(appLanguage),
                 onClick = {
-                    val p = (result as ParseResult.Success).profile
-                    val finalModel = parsedDeviceModel.trim().ifEmpty { p.model }
-                    val finalProfile = p.copy(model = finalModel)
-                    runCatching {
-                        DynamicProfileManager.addProfile(applicationContext, finalProfile)
-                    }
-                    uploadDiagnosticReport(finalProfile.toJsonString())
+                    val r = result as ParseResult.Success
+                    uploadDiagnosticReport(r.logText)
                 }
             ) else null,
             visible = true
@@ -997,34 +979,6 @@ class MainActivity : ComponentActivity() {
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = if (appLanguage == AppLanguage.ZH) "设备型号 / 名称：" else "Device Model / Name:",
-                            kind = CouiTextKind.Category,
-                            color = scheme.onSurface.copy(alpha = 0.7f)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        BasicTextField(
-                            value = parsedDeviceModel,
-                            onValueChange = { parsedDeviceModel = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(scheme.card, RoundedCornerShape(8.dp))
-                                .border(1.dp, scheme.onSurface.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            textStyle = TextStyle(color = scheme.onSurface, fontSize = 14.sp),
-                            singleLine = true,
-                            decorationBox = { inner ->
-                                if (parsedDeviceModel.isEmpty()) {
-                                    Text(
-                                        text = "e.g. realme RMX3867 (RE5C86L1)",
-                                        kind = CouiTextKind.Description,
-                                        color = scheme.onSurface.copy(alpha = 0.4f)
-                                    )
-                                }
-                                inner()
-                            }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
                             text = result.details,
                             kind = CouiTextKind.Description,
                             color = scheme.onSurface.copy(alpha = 0.7f)
@@ -1035,10 +989,8 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxWidth()
                                 .background(scheme.card, RoundedCornerShape(8.dp))
                                 .clickable {
-                                    val finalModel = parsedDeviceModel.trim().ifEmpty { result.profile.model }
-                                    val jsonOut = result.profile.copy(model = finalModel).toJsonString()
                                     val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("profile_json", jsonOut))
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("boot_symbol_log", result.logText))
                                     Toast.makeText(this@MainActivity, AppStrings.copiedKernel(appLanguage), Toast.LENGTH_SHORT).show()
                                 }
                                 .padding(vertical = 10.dp),
@@ -1053,7 +1005,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Copy JSON",
+                                    text = "Copy Log",
                                     kind = CouiTextKind.SectionTitle,
                                     color = accent
                                 )
@@ -2086,6 +2038,13 @@ class MainActivity : ComponentActivity() {
             else -> Triple(colors.card, colors.title, "...")
         }
 
+        val badgeText = when {
+            isSecure -> "PATCHED"
+            isVuln -> "VULN"
+            needsScan -> "SCAN"
+            else -> "INFO"
+        }
+
         val stepsDone = r.stepCompleted
         val icon = when {
             isSecure -> Icons.Filled.VerifiedUser
@@ -2098,10 +2057,19 @@ class MainActivity : ComponentActivity() {
             Item {
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AppIcon(icon, null, Modifier.size(28.dp), tint = tint)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(tint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppIcon(icon, null, Modifier.size(22.dp), tint = tint)
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = AppStrings.vulnStatusTitle(appLanguage),
@@ -2109,41 +2077,131 @@ class MainActivity : ComponentActivity() {
                                 color = colors.title
                             )
                             Spacer(Modifier.height(2.dp))
-                            Text(text = label, kind = CouiTextKind.PreferenceSummary, color = tint)
-                        }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    // Step indicators
-                    StepRow(AppStrings.vulnStepPatch(appLanguage), stepsDone >= 1, isSecure && stepsDone == 1, colors.title, colors.summary)
-                    StepRow(AppStrings.vulnStepKernel(appLanguage), stepsDone >= 2, isSecure && stepsDone == 2, colors.title, colors.summary)
-                    StepRow(
-                        AppStrings.vulnStepFirmware(appLanguage),
-                        stepsDone >= 3,
-                        isSecure && stepsDone == 3,
-                        colors.title, colors.summary
-                    )
-
-                    if (needsScan && !vulnScanning) {
-                        Spacer(Modifier.height(8.dp))
-                        Item(onClick = { vulnScanLauncher.launch(arrayOf("*/*")) }) {
                             Text(
-                                text = AppStrings.vulnScanAction(appLanguage),
-                                kind = CouiTextKind.PreferenceTitle,
-                                color = tint,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
+                                text = label,
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = tint
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(tint.copy(alpha = 0.16f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = badgeText,
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = tint
                             )
                         }
                     }
-                    if (vulnScanning) {
+
+                    if (r.detail.isNotBlank() && r.detail != label) {
                         Spacer(Modifier.height(8.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp)
-                                .background(tint.copy(alpha = 0.3f))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.divider.copy(alpha = if (dark) 0.25f else 0.35f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = r.detail,
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = colors.summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Step indicators
+                    StepRow(
+                        stepNum = 1,
+                        label = AppStrings.vulnStepPatch(appLanguage),
+                        reached = stepsDone >= 1,
+                        resolved = isSecure && stepsDone == 1,
+                        failed = false,
+                        titleColor = colors.title,
+                        summaryColor = colors.summary
+                    )
+                    StepRow(
+                        stepNum = 2,
+                        label = AppStrings.vulnStepKernel(appLanguage),
+                        reached = stepsDone >= 2,
+                        resolved = isSecure && stepsDone == 2,
+                        failed = false,
+                        titleColor = colors.title,
+                        summaryColor = colors.summary
+                    )
+                    StepRow(
+                        stepNum = 3,
+                        label = AppStrings.vulnStepFirmware(appLanguage),
+                        reached = stepsDone >= 3,
+                        resolved = isSecure && stepsDone == 3,
+                        failed = isVuln && stepsDone == 3,
+                        titleColor = colors.title,
+                        summaryColor = colors.summary
+                    )
+
+                    if (vulnScanning) {
+                        Spacer(Modifier.height(10.dp))
+                        val transition = rememberInfiniteTransition(label = "vulnScanProgress")
+                        val offsetFraction by transition.animateFloat(
+                            initialValue = -0.35f,
+                            targetValue = 1.0f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1000, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "vulnScanOffset"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(tint.copy(alpha = 0.16f))
+                                .clipToBounds()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(0.35f)
+                                    .graphicsLayer {
+                                        translationX = offsetFraction * (size.width / 0.35f)
+                                    }
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(tint)
+                            )
+                        }
+                    }
+                }
+            }
+            if ((needsScan || r.status == VulnStatus.UNKNOWN) && !vulnScanning) {
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = { vulnScanLauncher.launch(arrayOf("*/*")) },
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = Icons.Filled.Memory,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = tint
+                        )
+                        Text(
+                            text = AppStrings.vulnScanAction(appLanguage),
+                            kind = CouiTextKind.PreferenceTitle,
+                            color = tint
                         )
                     }
                 }
@@ -2152,24 +2210,42 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun StepRow(label: String, reached: Boolean, resolved: Boolean, titleColor: Color, summaryColor: Color) {
+    private fun StepRow(
+        stepNum: Int,
+        label: String,
+        reached: Boolean,
+        resolved: Boolean,
+        failed: Boolean,
+        titleColor: Color,
+        summaryColor: Color
+    ) {
         Row(
-            modifier = Modifier.padding(start = 40.dp, top = 2.dp),
+            modifier = Modifier.padding(start = 6.dp, top = 3.dp, bottom = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val stepIcon = when {
                 resolved -> Icons.Filled.CheckCircle
+                failed -> Icons.Filled.Warning
                 reached -> Icons.Filled.RadioButtonChecked
                 else -> Icons.Filled.RadioButtonUnchecked
             }
             val stepTint = when {
                 resolved -> Color(0xFF4CAF50)
+                failed -> Color(0xFFF44336)
                 reached -> titleColor
                 else -> summaryColor.copy(alpha = 0.4f)
             }
             AppIcon(stepIcon, null, Modifier.size(16.dp), tint = stepTint)
-            Text(text = label, kind = CouiTextKind.PreferenceSummary, color = if (reached) titleColor else summaryColor.copy(alpha = 0.5f))
+            Text(
+                text = "$stepNum. $label",
+                kind = CouiTextKind.PreferenceSummary,
+                color = when {
+                    failed -> Color(0xFFF44336)
+                    reached -> titleColor
+                    else -> summaryColor.copy(alpha = 0.5f)
+                }
+            )
         }
     }
 
@@ -2590,22 +2666,19 @@ class MainActivity : ComponentActivity() {
         selinux: String
     ) {
         val colors = CouiPageDefaults.themeColors()
-        val activeProfile = DynamicProfileManager.lookup(kernelVersion)
         Group {
             SettingItem(Icons.Filled.DeveloperBoard, AppStrings.kernelVersion(appLanguage), summary = kernelVersion)
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
                 Icons.Filled.BugReport,
                 AppStrings.exploitMethod(appLanguage),
-                summary = if (activeProfile != null) "$exploitLabel • ${activeProfile.model}" else exploitLabel
+                summary = exploitLabel
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
                 Icons.Filled.Smartphone,
                 AppStrings.deviceModel(appLanguage),
-                summary = if (activeProfile != null && !deviceModel.contains(activeProfile.model.substringBefore(" ("))) {
-                    "$deviceModel [${activeProfile.model}]"
-                } else deviceModel
+                summary = deviceModel
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(Icons.Filled.Fingerprint, AppStrings.buildFingerprint(appLanguage), summary = fingerprint)
@@ -2660,15 +2733,36 @@ class MainActivity : ComponentActivity() {
                                 blockOtaUpdates = checked
                                 getSharedPreferences("pyb110", MODE_PRIVATE).edit().putBoolean("block_ota_updates", checked).apply()
                                 lifecycleScope.launch(Dispatchers.IO) {
-                                    val (success, total) = JailbreakCore.setBlockOtaUpdates(checked) { cmd -> runRootCommand(cmd, 5) }
+                                    val (success, total) = JailbreakCore.setBlockOtaUpdates(checked) { cmd ->
+                                        val rootRes = runRootCommand(cmd, 15)
+                                        if (rootRes.first == 0 && rootRes.second.isNotBlank()) {
+                                            rootRes
+                                        } else if (binderReady && authorized) {
+                                            runCatching {
+                                                val p = PrivService.newProcess(arrayOf("sh", "-c", cmd), shizukuEnv(), "/")
+                                                try {
+                                                    val out = p.getInputStream().bufferedReader().readText().trim()
+                                                    p.waitFor() to out
+                                                } finally {
+                                                    p.close()
+                                                }
+                                            }.getOrElse { rootRes }
+                                        } else {
+                                            rootRes
+                                        }
+                                    }
                                     withContext(Dispatchers.Main) {
                                         if (checked) {
-                                            val msg = AppStrings.blockOtaSuccess(success, appLanguage)
-                                            addLog("[ota-blocker] $msg ($success/$total components disabled)")
+                                            val msg = if (success == 0 && !ksuActive && (!binderReady || !authorized)) {
+                                                "Requires Root or Shizuku/Stellar permission to freeze OTA services"
+                                            } else {
+                                                AppStrings.blockOtaSuccess(success, appLanguage)
+                                            }
+                                            addLog("[ota-blocker] $msg ($success/$total matched OTA targets disabled)")
                                             Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                                         } else {
                                             val msg = AppStrings.unblockOtaSuccess(appLanguage)
-                                            addLog("[ota-blocker] $msg")
+                                            addLog("[ota-blocker] $msg ($success/$total restored)")
                                             Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                                         }
                                     }
@@ -2850,19 +2944,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Category 4: Dynamic Profiles & Updates
+            // Category 4: Boot Parser & Updates
             item {
                 SectionLabel(AppStrings.extrasSectionProfiles(appLanguage))
                 Group {
-                    SettingItem(
-                        icon = Icons.Filled.Download,
-                        title = if (syncingProfiles) AppStrings.actionRunningDiagnostic(appLanguage) else AppStrings.syncProfiles(appLanguage),
-                        summary = "${AppStrings.syncProfilesSummary(appLanguage)} (${dynamicProfileCount} active)",
-                        onClick = { syncProfilesOnline() },
-                        enabled = !syncingProfiles,
-                        trailing = { Chevron() }
-                    )
-                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
                     SettingItem(
                         icon = Icons.Filled.Memory,
                         title = if (parsingBoot) AppStrings.parsingBootTitle(appLanguage) else AppStrings.parseBootImage(appLanguage),
@@ -2937,26 +3022,6 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
-    private fun syncProfilesOnline() {
-        if (syncingProfiles) return
-        syncingProfiles = true
-        addLog("[sync] Fetching latest dynamic profiles from Shark repository...")
-        lifecycleScope.launch {
-            val result = DynamicProfileManager.syncRemote(applicationContext)
-            syncingProfiles = false
-            result.onSuccess { count ->
-                dynamicProfileCount = DynamicProfileManager.profileCount()
-                val newKind = JailbreakCore.kindFor(kernelVersion)?.let {
-                    runCatching { ExploitKind.valueOf(it) }.getOrNull()
-                } ?: ExploitKind.UNSUPPORTED
-                exploit = newKind
-                Toast.makeText(this@MainActivity, AppStrings.syncProfilesSuccess(count, appLanguage), Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                Toast.makeText(this@MainActivity, AppStrings.syncProfilesFailed(appLanguage), Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     private fun launchBootPicker() {
         runCatching {
             bootPickerLauncher.launch(arrayOf("*/*"))
@@ -2974,40 +3039,11 @@ class MainActivity : ComponentActivity() {
             parsingBoot = false
             when (res) {
                 is ParseResult.Success -> {
-                    val addRes = runCatching {
-                        DynamicProfileManager.addProfile(applicationContext, res.profile)
-                    }
-                    if (addRes.isFailure) {
-                        val errMsg = addRes.exceptionOrNull()?.message ?: "Profile validation failed"
-                        parseResultDialog = ParseResult.Error(errMsg)
-                        addLog("[boot-parser] Validation error: $errMsg")
-                        Toast.makeText(this@MainActivity, AppStrings.parseBootFailed(errMsg, appLanguage), Toast.LENGTH_LONG).show()
-                        return@launch
-                    }
-                    var cleanModel = res.profile.model.removeSuffix(" (Imported)").trim()
-                    if (cleanModel.contains("primary:", ignoreCase = true) || cleanModel.contains("/") || cleanModel.isBlank() || cleanModel.equals("boot", ignoreCase = true)) {
-                        cleanModel = if (deviceModel.isNotBlank() && deviceModel != "Unknown") deviceModel else "${Build.MANUFACTURER} ${Build.MODEL}"
-                    }
-                    parsedDeviceModel = cleanModel
-                    val actualProfile = if (cleanModel != res.profile.model.removeSuffix(" (Imported)").trim()) {
-                        res.profile.copy(model = "$cleanModel (Imported)")
-                    } else {
-                        res.profile
-                    }
-                    runCatching {
-                        DynamicProfileManager.addProfile(applicationContext, actualProfile)
-                    }
-                    dynamicProfileCount = DynamicProfileManager.profileCount()
-                    val newKind = JailbreakCore.kindFor(res.profile.release)?.let {
-                        runCatching { ExploitKind.valueOf(it) }.getOrNull()
-                    } ?: JailbreakCore.kindFor(kernelVersion)?.let {
-                        runCatching { ExploitKind.valueOf(it) }.getOrNull()
-                    } ?: ExploitKind.UNSUPPORTED
-                    exploit = newKind
                     parseResultDialog = res
-                    lastParsedProfile = actualProfile
                     addLog("[boot-parser] Success: ${res.banner} (${res.symbolsCount} symbols recovered)")
-                    addLog("[boot-parser] Saved to local profiles.json.")
+                    res.details.lines().forEach { line ->
+                        if (line.isNotBlank()) addLog("[boot-parser] $line")
+                    }
                     Toast.makeText(this@MainActivity, AppStrings.parseBootSuccess(res.banner, res.symbolsCount, appLanguage), Toast.LENGTH_LONG).show()
                 }
                 is ParseResult.Error -> {
@@ -3424,15 +3460,6 @@ class MainActivity : ComponentActivity() {
                     )
                     Divider(startIndent = itemDividerIndent(), color = colors.divider)
                     SettingItem(
-                        icon = Icons.Filled.Download,
-                        title = if (syncingProfiles) AppStrings.actionRunningDiagnostic(appLanguage) else AppStrings.syncProfiles(appLanguage),
-                        summary = "${AppStrings.syncProfilesSummary(appLanguage)} (${dynamicProfileCount} active)",
-                        onClick = { syncProfilesOnline() },
-                        enabled = !syncingProfiles,
-                        trailing = { Chevron() }
-                    )
-                    Divider(startIndent = itemDividerIndent(), color = colors.divider)
-                    SettingItem(
                         icon = Icons.Filled.Memory,
                         title = if (parsingBoot) AppStrings.parsingBootTitle(appLanguage) else AppStrings.parseBootImage(appLanguage),
                         summary = AppStrings.parseBootImageSummary(appLanguage),
@@ -3679,13 +3706,7 @@ class MainActivity : ComponentActivity() {
                 )
             )
         )
-        val knownKernels = staticList.flatMap { it.kernels }.toSet()
-        val dyn = DynamicProfileManager.allProfiles().filter { it.release !in knownKernels }
-        if (dyn.isEmpty()) return staticList
-        val extra = dyn.groupBy { it.model }.map { (model, profs) ->
-            SupportedDeviceEntry("Dynamic Profile", model, profs.map { it.release })
-        }
-        return staticList + extra
+        return staticList
     }
 
     @Composable
@@ -5087,16 +5108,7 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
 
-                // Verify and log dynamic profile details
-                val activeProfile = DynamicProfileManager.lookup(kernelVersion)
-                if (activeProfile != null) {
-                    addLog("[profile] Active profile: ${activeProfile.model}")
-                    addLog("[profile] Engine: ${activeProfile.engine} | Mask/Route: ${activeProfile.siteMask}")
-                    if (activeProfile.selinuxState != "0x0") addLog("[profile] selinux_state: ${activeProfile.selinuxState}")
-                    if (activeProfile.timerSite != "0x0") addLog("[profile] timer_site: ${activeProfile.timerSite}")
-                } else {
-                    addLog("[profile] Active profile: Built-in GKI/OEM profile for $kernelVersion")
-                }
+                addLog("[profile] Active profile: Built-in GKI/OEM profile for $kernelVersion")
 
                 val rc = runStreaming(cmd, nativeDir)
                 exit = rc
@@ -5109,33 +5121,6 @@ class MainActivity : ComponentActivity() {
                 }
                 if (rc == 0 && active) {
                     markRunThisBoot()
-                    val dynProf = DynamicProfileManager.lookup(kernelVersion)
-                    if (dynProf != null) {
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            val profJson = dynProf.toJsonString()
-                            val diag = """
-                                Verified Root Profile (success)
-                                Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})
-                                Board: ${Build.BRAND} / ${Build.BOARD} / ${Build.HARDWARE}
-                                Kernel: $kernelVersion
-                                Engine: ${dynProf.engine}
-                                Fingerprint: ${Build.FINGERPRINT}
-                            """.trimIndent()
-                            SupportUploader.uploadReport(
-                                kernelVersion = kernelVersion,
-                                diagnosticReport = diag,
-                                customProfileJson = profJson
-                            ).onSuccess {
-                                withContext(Dispatchers.Main) {
-                                    addLog("[profile] Verified profile auto-shared to support.")
-                                }
-                            }.onFailure { err ->
-                                withContext(Dispatchers.Main) {
-                                    addLog("[profile] Auto-share skipped: ${err.message}")
-                                }
-                            }
-                        }
-                    }
                 }
                 addLog(if (active) "KernelSU module loaded" else "KernelSU module not loaded")
                 if (rc == 0 && active && !softReboot) {
@@ -5209,7 +5194,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshProfileState() {
-        dynamicProfileCount = DynamicProfileManager.profileCount()
         val newKind = JailbreakCore.kindFor(kernelVersion)?.let {
             runCatching { ExploitKind.valueOf(it) }.getOrNull()
         } ?: ExploitKind.UNSUPPORTED

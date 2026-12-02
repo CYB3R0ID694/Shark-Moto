@@ -72,7 +72,7 @@ object JailbreakCore {
             return null
         if (!BuildConfig.VIVO_61821_SUPPORT && release == PD2606_RELEASE)
             return null
-        return PROFILE_BY_RELEASE[release] ?: DynamicProfileManager.lookup(release)?.engine
+        return PROFILE_BY_RELEASE[release]
     }
 
     fun isPlantCore61821(release: String): Boolean =
@@ -111,13 +111,13 @@ object JailbreakCore {
     }
 
     fun isGateKernel(kind: String, release: String): Boolean =
-        kind == "CVE66127" ||
+        (kind == "CVE66127" && release.contains("abogki")) ||
             release == "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" ||
             (kind == "CVE61258" &&
                 (release.contains("gdd6fd5c98918") || release.contains("g690108013dcc")))
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
-        !gate && kind != "CVE66118" && kind != "CVE66127" && kind != "CVE6689" && kind != "UNSUPPORTED"
+        !gate && kind != "CVE61" && kind != "CVE66118" && kind != "CVE66127" && kind != "CVE6689" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" || kind == "CVE61230" ||
@@ -261,12 +261,6 @@ object JailbreakCore {
                         targetFile.outputStream().use { output -> input.copyTo(output) }
                     }
                 }
-                val koBin = java.io.File(context.filesDir, "ko.bin")
-                if (!koBin.exists() || koBin.length() == 0L) {
-                    context.assets.open("android14-6.1_kernelsu.ko").use { input ->
-                        koBin.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
             }
         }
         val runtime = managerRuntime(cfg.managerKind)
@@ -297,29 +291,6 @@ object JailbreakCore {
             "PYB110_VFS_KO=$nativeDir/libhybridmount.so",
             "PYB110_SAFE_MODE=${if (cfg.safeModeModules) "1" else "0"}"
         )
-
-        // Inject dynamic profile environment if profile is available AND the
-        // release doesn't already have a hardcoded C profile.  Old binaries
-        // check the dynamic path first; if PYB110_DYNAMIC_PROFILE=1 is set,
-        // the buggy old dynamic code runs instead of the correct hardcoded
-        // path, causing 100% FAIL=cred on devices that should work fine.
-        val dynProfile = DynamicProfileManager.lookup(cfg.release)
-        val hasHardcoded = PROFILE_BY_RELEASE.containsKey(cfg.release)
-        if (dynProfile != null) {
-            if (!hasHardcoded) baseEnv.add("PYB110_DYNAMIC_PROFILE=1")
-            baseEnv.add("PYB110_PROFILE_MODEL=${dynProfile.model}")
-            baseEnv.add("PYB110_PROFILE_ENGINE=${dynProfile.engine}")
-            baseEnv.add("PYB110_TIMER_SITE=${dynProfile.timerSite}")
-            baseEnv.add("PYB110_TIMER_LOW21=${dynProfile.timerLow21}")
-            baseEnv.add("PYB110_COPY_LOW21=${dynProfile.copyLow21}")
-            baseEnv.add("PYB110_SELINUX_STATE=${dynProfile.selinuxState}")
-            baseEnv.add("PYB110_PANIC_ON_WARN=${dynProfile.panicOnWarn}")
-            baseEnv.add("PYB110_ROOT_USER=${dynProfile.rootUser}")
-            baseEnv.add("PYB110_INIT_USER_NS=${dynProfile.initUserNs}")
-            baseEnv.add("PYB110_INIT_UCOUNTS=${dynProfile.initUcounts}")
-            baseEnv.add("PYB110_INIT_GROUPS=${dynProfile.initGroups}")
-            baseEnv.add("PYB110_SITE_MASK=${dynProfile.siteMask}")
-        }
 
         if (isColorOSDevice() &&
             cfg.release == "6.12.69-android16-6-g242e1a07f878-ab15865446-4k") {
@@ -429,9 +400,13 @@ object JailbreakCore {
         "com.motorola.ccc.checkin",
         // OPPO / OnePlus / Realme (ColorOS / OxygenOS / RealmeUI)
         "com.oplus.ota",
+        "com.oplus.sau",
+        "com.oplus.cota",
+        "com.coloros.ota",
         "com.coloros.sau",
         "com.coloros.sauhelper",
         "com.oppo.ota",
+        "com.realme.ota",
         "com.oneplus.opbackup",
         // Xiaomi / Redmi / POCO (HyperOS / MIUI)
         "com.android.updater",
@@ -469,19 +444,65 @@ object JailbreakCore {
     )
 
     fun setBlockOtaUpdates(block: Boolean, runShell: (String) -> Pair<Int, String>): Pair<Int, Int> {
-        var successCount = 0
-        var total = 0
-        for (target in OTA_PACKAGES) {
-            total++
-            val cmd = if (block) {
-                "pm disable-user --user 0 '$target' 2>/dev/null || pm disable '$target' 2>/dev/null"
-            } else {
-                "pm enable --user 0 '$target' 2>/dev/null || pm enable '$target' 2>/dev/null"
-            }
-            val (rc, _) = runShell(cmd)
-            if (rc == 0) successCount++
+        val pkgList = OTA_PACKAGES.filter { !it.contains("/") }.joinToString(" ") { "'$it'" }
+        val compList = OTA_PACKAGES.filter { it.contains("/") }.joinToString(" ") { "'$it'" }
+        val script = if (block) {
+            """
+            installed=${'$'}(pm list packages 2>/dev/null | cut -d: -f2)
+            for p in $pkgList; do
+                echo "${'$'}installed" | grep -qx "${'$'}p" || continue
+                if pm disable-user --user 0 "${'$'}p" >/dev/null 2>&1 || pm disable "${'$'}p" >/dev/null 2>&1 || cmd package suspend --user 0 "${'$'}p" >/dev/null 2>&1; then
+                    echo "OK:${'$'}p"
+                else
+                    echo "FAIL:${'$'}p"
+                fi
+            done
+            for c in $compList; do
+                pkg=${'$'}{c%%/*}
+                echo "${'$'}installed" | grep -qx "${'$'}pkg" || continue
+                if pm disable-user --user 0 "${'$'}c" >/dev/null 2>&1 || pm disable "${'$'}c" >/dev/null 2>&1; then
+                    echo "OK:${'$'}c"
+                else
+                    echo "FAIL:${'$'}c"
+                fi
+            done
+            """.trimIndent()
+        } else {
+            """
+            installed=${'$'}(pm list packages 2>/dev/null | cut -d: -f2)
+            for p in $pkgList; do
+                echo "${'$'}installed" | grep -qx "${'$'}p" || continue
+                cmd package unsuspend --user 0 "${'$'}p" >/dev/null 2>&1
+                if pm enable --user 0 "${'$'}p" >/dev/null 2>&1 || pm enable "${'$'}p" >/dev/null 2>&1; then
+                    echo "OK:${'$'}p"
+                else
+                    echo "FAIL:${'$'}p"
+                fi
+            done
+            for c in $compList; do
+                pkg=${'$'}{c%%/*}
+                echo "${'$'}installed" | grep -qx "${'$'}pkg" || continue
+                if pm enable --user 0 "${'$'}c" >/dev/null 2>&1 || pm enable "${'$'}c" >/dev/null 2>&1; then
+                    echo "OK:${'$'}c"
+                else
+                    echo "FAIL:${'$'}c"
+                fi
+            done
+            """.trimIndent()
         }
-        return successCount to total
+        val (_, out) = runShell(script)
+        var okCount = 0
+        var totalMatched = 0
+        for (line in out.lines()) {
+            when {
+                line.startsWith("OK:") -> {
+                    okCount++
+                    totalMatched++
+                }
+                line.startsWith("FAIL:") -> totalMatched++
+            }
+        }
+        return okCount to totalMatched
     }
 
     fun isOtaBlocked(runShell: (String) -> Pair<Int, String>): Boolean {
