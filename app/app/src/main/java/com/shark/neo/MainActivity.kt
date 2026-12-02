@@ -3921,6 +3921,11 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf("6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k")
             ),
             SupportedDeviceEntry(
+                brand = "Redmi / Xiaomi",
+                name = "REDMI K100 Pro Max (M098FE / songyuan)",
+                kernels = listOf("6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k")
+            ),
+            SupportedDeviceEntry(
                 brand = "OnePlus",
                 name = "OnePlus 16 (PYB110)",
                 kernels = listOf(
