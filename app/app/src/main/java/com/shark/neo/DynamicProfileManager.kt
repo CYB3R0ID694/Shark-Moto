@@ -1,4 +1,4 @@
-package com.shark.kty
+package com.shark.neo
 
 import android.content.Context
 import android.util.Log
@@ -23,7 +23,25 @@ data class DynamicKernelProfile(
     val initUcounts: String,
     val initGroups: String,
     val siteMask: String = "0xffff"
-)
+) {
+    fun toJsonString(): String {
+        return org.json.JSONObject().apply {
+            put("release", release)
+            put("model", model)
+            put("engine", engine)
+            put("timer_site", timerSite)
+            put("timer_low21", timerLow21)
+            put("copy_low21", copyLow21)
+            put("selinux_state", selinuxState)
+            put("panic_on_warn", panicOnWarn)
+            put("root_user", rootUser)
+            put("init_user_ns", initUserNs)
+            put("init_ucounts", initUcounts)
+            put("init_groups", initGroups)
+            put("site_mask", siteMask)
+        }.toString(2)
+    }
+}
 
 object DynamicProfileManager {
     private const val TAG = "DynamicProfileManager"
@@ -31,7 +49,7 @@ object DynamicProfileManager {
         "https://raw.githubusercontent.com/CYB3R0ID694/Shark-Moto/beta/profiles.json"
     private const val FILE_NAME = "dynamic_profiles.json"
 
-    private val profiles = mutableMapOf<String, DynamicKernelProfile>()
+    private val profiles = java.util.concurrent.ConcurrentHashMap<String, DynamicKernelProfile>()
 
     fun init(context: Context) {
         runCatching {
@@ -81,6 +99,45 @@ object DynamicProfileManager {
 
     fun allProfiles(): List<DynamicKernelProfile> = profiles.values.toList()
 
+    fun addProfile(context: Context, profile: DynamicKernelProfile) {
+        profiles[profile.release] = profile
+        saveProfiles(context)
+    }
+
+    fun removeProfile(context: Context, release: String) {
+        profiles.remove(release)
+        saveProfiles(context)
+    }
+
+    private fun saveProfiles(context: Context) {
+        runCatching {
+            val json = JSONObject()
+            json.put("version", 1)
+            val arr = org.json.JSONArray()
+            for (p in profiles.values) {
+                val obj = JSONObject().apply {
+                    put("release", p.release)
+                    put("model", p.model)
+                    put("engine", p.engine)
+                    put("timer_site", p.timerSite)
+                    put("timer_low21", p.timerLow21)
+                    put("copy_low21", p.copyLow21)
+                    put("selinux_state", p.selinuxState)
+                    put("panic_on_warn", p.panicOnWarn)
+                    put("root_user", p.rootUser)
+                    put("init_user_ns", p.initUserNs)
+                    put("init_ucounts", p.initUcounts)
+                    put("init_groups", p.initGroups)
+                    put("site_mask", p.siteMask)
+                }
+                arr.put(obj)
+            }
+            json.put("profiles", arr)
+            val local = File(context.filesDir, FILE_NAME)
+            local.writeText(json.toString(2))
+        }.onFailure { Log.e(TAG, "Failed to save profiles: ${it.message}") }
+    }
+
     suspend fun syncRemote(context: Context): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val conn = (URL(REMOTE_URL).openConnection() as HttpURLConnection).apply {
@@ -88,14 +145,18 @@ object DynamicProfileManager {
                 readTimeout = 12000
                 setRequestProperty("User-Agent", "Shark-Moto-Sync")
             }
-            if (conn.responseCode != 200) {
-                throw IllegalStateException("HTTP ${conn.responseCode} while fetching profiles")
+            try {
+                if (conn.responseCode != 200) {
+                    throw IllegalStateException("HTTP ${conn.responseCode} while fetching profiles")
+                }
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                val loaded = loadFromJson(text)
+                val local = File(context.filesDir, FILE_NAME)
+                local.writeText(text)
+                loaded
+            } finally {
+                conn.disconnect()
             }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val loaded = loadFromJson(text)
-            val local = File(context.filesDir, FILE_NAME)
-            local.writeText(text)
-            loaded
         }
     }
 }

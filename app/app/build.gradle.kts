@@ -5,12 +5,16 @@ val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) FileInputStream(keystorePropsFile).use { load(it) }
 }
+val rawTgToken = (keystoreProps["tgBotToken"] as? String) ?: ""
+val tgChatId = (keystoreProps["tgChatId"] as? String) ?: "-1004312274608"
+val xorKey = 0x5a
+val obfuscatedToken = rawTgToken.map { (it.code xor xorKey).toString() }.joinToString(",")
 
 /* vivo/iQOO support is build-time switchable: the sources and the kernel
  * table stay in the tree, but the shipped APK can drop those devices and
  * the vivo-only native payloads.  Build the full package with
  * -PsharkVivo=true. */
-val vivoIqoo = (findProperty("sharkVivo") ?: "false").toString().toBoolean()
+val vivoIqoo = (findProperty("sharkVivo") ?: "true").toString().toBoolean()
 /* vivo's 6.18.21 (PD2606) chain can also be dropped on its own; build the
  * "full minus PD2606" package with -PsharkVivo=true -PsharkVivo61821=false. */
 val vivo61821 = (findProperty("sharkVivo61821") ?: "true").toString().toBoolean()
@@ -22,7 +26,7 @@ plugins {
 }
 
 android {
-    namespace = "com.shark.kty"
+    namespace = "com.shark.neo"
     compileSdk {
         version = release(37) {
             minorApiLevel = 0
@@ -30,16 +34,18 @@ android {
     }
     buildToolsVersion = "37.0.0"
     defaultConfig {
-        applicationId = "com.shark.kty"
+        applicationId = "com.shark.neo"
         minSdk = 33
         targetSdk = 37
-        versionCode = 105
-        versionName = "2.5.3-Test"
+        versionCode = 106
+        versionName = "2.5.4-Test"
         ndk {
             abiFilters.add("arm64-v8a")
         }
         buildConfigField("boolean", "VIVO_IQOO_SUPPORT", vivoIqoo.toString())
         buildConfigField("boolean", "VIVO_61821_SUPPORT", vivo61821.toString())
+        buildConfigField("String", "TG_TOKEN_OBFUSCATED", "\"$obfuscatedToken\"")
+        buildConfigField("String", "TG_CHAT_ID", "\"$tgChatId\"")
     }
     buildFeatures {
         compose = true

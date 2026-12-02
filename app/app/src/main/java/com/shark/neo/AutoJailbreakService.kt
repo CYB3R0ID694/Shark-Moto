@@ -1,4 +1,4 @@
-package com.shark.kty
+package com.shark.neo
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -57,6 +58,11 @@ class AutoJailbreakService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private suspend fun runAuto() {
@@ -116,23 +122,36 @@ class AutoJailbreakService : Service() {
             } else {
                 val detected = JailbreakCore.findSpoofedNextPackage(this) { cmd ->
                     val p = PrivService.newProcess(arrayOf("sh", "-c", cmd), arrayOf("PATH=/system/bin:/system/xbin"), "/")
-                    val out = p.getInputStream().bufferedReader().use { it.readText() }
-                    p.waitFor() to out
+                    try {
+                        val out = p.getInputStream().bufferedReader().use { it.readText() }
+                        p.waitFor() to out
+                    } finally {
+                        p.close()
+                    }
                 }
                 if (!detected.isNullOrEmpty()) {
                     managerPkg = detected
                 }
             }
         }
+        if (!managerPkg.matches(Regex("^[a-zA-Z0-9._]+$"))) {
+            finishNotify("Invalid manager package name: $managerPkg")
+            return
+        }
         val preflight = runCatching {
-            PrivService.newProcess(
+            val p = PrivService.newProcess(
                 arrayOf(
                     "sh", "-c",
                     "[ -n \"\$(pm path '$managerPkg' 2>/dev/null)\" ] || " +
                         "[ -x /data/adb/ksu/bin/ksud ] || [ -x /data/adb/ksud ]"
                 ),
                 arrayOf("PATH=/system/bin:/system/xbin:/data/adb/ksu/bin", "HOME=/"), "/"
-            ).waitFor()
+            )
+            try {
+                p.waitFor()
+            } finally {
+                p.close()
+            }
         }.getOrDefault(-1)
         if (preflight != 0) {
             finishNotify(AppStrings.autoJailbreakManagerNotInstalled(managerPkg, lang))
@@ -219,7 +238,7 @@ class AutoJailbreakService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Shark 自动越狱")
+            .setContentTitle("Shark Neo 自动越狱")
             .setContentText(text)
             .setContentIntent(pending)
             .setOngoing(true)
@@ -245,7 +264,7 @@ class AutoJailbreakService : Service() {
         )
         val done = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Shark 自动越狱")
+            .setContentTitle("Shark Neo 自动越狱")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pending)
