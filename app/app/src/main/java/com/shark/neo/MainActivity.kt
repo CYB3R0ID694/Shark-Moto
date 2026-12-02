@@ -322,6 +322,9 @@ class MainActivity : ComponentActivity() {
     private var betaChannel by mutableStateOf(false)
     private var parsingBoot by mutableStateOf(false)
     private var parseResultDialog by mutableStateOf<ParseResult?>(null)
+    private var activeTestSites by mutableStateOf<ParsedKernelSites?>(null)
+    private var lastBootLog by mutableStateOf("")
+    private var showSupportGuideDialog by mutableStateOf(false)
     private var softRebootDialogVisible by mutableStateOf(false)
     private var softRebooting by mutableStateOf(false)
     private var rerunBlockedDialogVisible by mutableStateOf(false)
@@ -573,7 +576,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         refreshStaticStateAsync()
-        initVulnCheck()
         refreshKsuAsync()
         setContent {
             CouiTheme(darkTheme = isSystemInDarkTheme()) {
@@ -1011,6 +1013,43 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                        val sites = result.sites
+                        if (sites != null && sites.canTestRun() && JailbreakCore.kindFor(kernelVersion) == null) {
+                            Spacer(Modifier.height(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val armedKind = runCatching { ExploitKind.valueOf(sites.engine) }.getOrNull()
+                                        if (armedKind != null) {
+                                            activeTestSites = sites
+                                            exploit = armedKind
+                                            addLog("[dev-test] Armed one-off boot.img profile: engine=${sites.engine} timer=${sites.timerSite} copy=${sites.copyLow21}")
+                                            Toast.makeText(this@MainActivity, "Dev test profile armed (${sites.engine})", Toast.LENGTH_SHORT).show()
+                                            parseResultDialog = null
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(
+                                        icon = Icons.Filled.BugReport,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = accent
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Test Parsed Profile (Dev)",
+                                        kind = CouiTextKind.SectionTitle,
+                                        color = accent
+                                    )
+                                }
+                            }
+                        }
                     }
                     is ParseResult.Error -> {
                         Text(
@@ -1020,6 +1059,87 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun SupportGuideDialog() {
+        if (!showSupportGuideDialog) return
+        val scheme = CouiTheme.colorScheme
+        val accent = scheme.accent
+
+        Dialog(
+            onDismissRequest = { showSupportGuideDialog = false },
+            title = "How to Request Device Support",
+            confirmAction = CouiDialogAction(
+                text = AppStrings.close(appLanguage),
+                onClick = { showSupportGuideDialog = false },
+                style = CouiDialogActionStyle.Primary,
+                colors = CouiDialogDefaults.primaryActionColors(accent)
+            ),
+            visible = true
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = CouiDialogDefaults.contentPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Follow these simple steps to check your device and send the required logs:",
+                    kind = CouiTextKind.Description,
+                    color = scheme.onSurface.copy(alpha = 0.75f)
+                )
+                GuideStepItem(
+                    num = "1",
+                    title = "Check Vulnerability",
+                    body = "Tap 'Check Compatibility' on the home screen, then select your stock boot.img (or init_boot.img) to confirm your kernel is vulnerable."
+                )
+                GuideStepItem(
+                    num = "2",
+                    title = "Run Kernel Diagnostic",
+                    body = "Open Shizuku or Stellar, grant permission to this app, and tap 'Run Kernel Diagnostic'. This collects your kernel version, slab info, and device details."
+                )
+                GuideStepItem(
+                    num = "3",
+                    title = "Select & Parse Boot Image",
+                    body = "Get boot.img / init_boot.img from your stock firmware or OTA ZIP, then tap 'Select Boot Image'. The app automatically extracts timer_site, copy_low21, selinux_state, and init_user_ns."
+                )
+                GuideStepItem(
+                    num = "4",
+                    title = "Send Logs to Support",
+                    body = "Tap 'Send Logs to Telegram Bot' to upload both logs directly, or use 'Copy Logs & Open GitHub Issues' to paste them into a new issue."
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun GuideStepItem(num: String, title: String, body: String) {
+        val scheme = CouiTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(scheme.card)
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(scheme.accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = num, kind = CouiTextKind.SectionTitle, color = scheme.accent)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, kind = CouiTextKind.SectionTitle, color = scheme.onSurface)
+                Spacer(Modifier.height(2.dp))
+                Text(text = body, kind = CouiTextKind.Description, color = scheme.onSurface.copy(alpha = 0.7f))
             }
         }
     }
@@ -1280,6 +1400,7 @@ class MainActivity : ComponentActivity() {
         DonateDialog()
         LanguageSelectDialog()
         ParseResultDialog()
+        SupportGuideDialog()
         SoftRebootConfirmDialog()
         RerunBlockedDialog()
         PatchLevelWarningDialog()
@@ -1965,16 +2086,18 @@ class MainActivity : ComponentActivity() {
                 }
             } else if (exploit == ExploitKind.UNSUPPORTED) {
                 item {
-                    UnsupportedKernelBanner(onClick = { showDiagnostic = true })
-                }
-            } else if (JailbreakCore.isSecurityPatchPatched(engineKind = exploit.name)) {
-                item {
-                    PatchedFirmwareBanner(onClick = { patchLevelDialogVisible = true })
-                }
-            }
-            if (vulnResult != null) {
-                item {
                     VulnerabilityStatusCard()
+                }
+            } else {
+                if (JailbreakCore.isSecurityPatchPatched(engineKind = exploit.name)) {
+                    item {
+                        PatchedFirmwareBanner(onClick = { patchLevelDialogVisible = true })
+                    }
+                }
+                if (vulnResult != null) {
+                    item {
+                        VulnerabilityStatusCard()
+                    }
                 }
             }
             item {
@@ -2000,11 +2123,109 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private enum class VulnStepState { PASS, FAIL, WAITING, PENDING }
+
     @Composable
     private fun VulnerabilityStatusCard() {
         val dark = CouiTheme.isDark
         val colors = CouiPageDefaults.themeColors(dark)
-        val r = vulnResult ?: return
+        val r = vulnResult
+
+        if (r == null) {
+            val amberBg = if (dark) Color(0xFF332500) else Color(0xFFFFF8E1)
+            val amberTint = Color(0xFFFFB300)
+            Group(colors = colors.copy(card = amberBg)) {
+                Item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(amberTint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppIcon(Icons.Filled.Shield, null, Modifier.size(22.dp), tint = amberTint)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Unsupported Device Detected",
+                                kind = CouiTextKind.SectionTitle,
+                                color = colors.title
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Take a check to see if your device can be supported",
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = colors.summary
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(amberTint.copy(alpha = 0.16f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "CHECK",
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = amberTint
+                            )
+                        }
+                    }
+                }
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = { initVulnCheck() },
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = amberTint
+                        )
+                        Text(
+                            text = "Check Compatibility",
+                            kind = CouiTextKind.PreferenceTitle,
+                            color = amberTint
+                        )
+                    }
+                }
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = { showSupportGuideDialog = true },
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = Icons.Filled.HelpOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colors.summary
+                        )
+                        Text(
+                            text = "How it works (Beginner Guide)",
+                            kind = CouiTextKind.PreferenceTitle,
+                            color = colors.title
+                        )
+                    }
+                }
+            }
+            return
+        }
 
         val isSecure = r.status in setOf(
             VulnStatus.SECURE_PATCHED, VulnStatus.SECURE_VERSION,
@@ -2028,7 +2249,7 @@ class MainActivity : ComponentActivity() {
             isVuln -> Triple(
                 if (dark) Color(0xFF2D0A0A) else Color(0xFFFFEBEE),
                 Color(0xFFF44336),
-                AppStrings.vulnVulnerable(appLanguage)
+                "Device is Vulnerable — Can be supported"
             )
             needsScan -> Triple(
                 if (dark) Color(0xFF332500) else Color(0xFFFFF8E1),
@@ -2045,12 +2266,45 @@ class MainActivity : ComponentActivity() {
             else -> "INFO"
         }
 
-        val stepsDone = r.stepCompleted
         val icon = when {
             isSecure -> Icons.Filled.VerifiedUser
             isVuln -> Icons.Filled.Warning
             needsScan -> Icons.Filled.Search
             else -> Icons.Filled.HelpOutline
+        }
+
+        val step1State = when {
+            r.status == VulnStatus.SECURE_PATCHED -> VulnStepState.FAIL
+            r.stepCompleted >= 1 -> VulnStepState.PASS
+            else -> VulnStepState.PENDING
+        }
+        val step1Suffix = when (step1State) {
+            VulnStepState.PASS -> " (${Build.VERSION.SECURITY_PATCH} • Supported)"
+            VulnStepState.FAIL -> " (${Build.VERSION.SECURITY_PATCH} • Patched)"
+            else -> ""
+        }
+
+        val step2State = when {
+            r.status == VulnStatus.SECURE_VERSION || r.status == VulnStatus.SECURE_TOO_OLD -> VulnStepState.FAIL
+            r.stepCompleted >= 2 -> VulnStepState.PASS
+            else -> VulnStepState.PENDING
+        }
+        val step2Suffix = when (step2State) {
+            VulnStepState.PASS -> " (Supported)"
+            VulnStepState.FAIL -> " (Not Supported)"
+            else -> ""
+        }
+
+        val step3State = when {
+            r.status == VulnStatus.VULNERABLE -> VulnStepState.PASS
+            r.status == VulnStatus.SECURE_BACKPORTED -> VulnStepState.FAIL
+            r.status == VulnStatus.NEEDS_BOOT_IMG -> VulnStepState.WAITING
+            else -> VulnStepState.PENDING
+        }
+        val step3Suffix = when {
+            r.status == VulnStatus.VULNERABLE -> " (Vulnerable)"
+            r.status == VulnStatus.SECURE_BACKPORTED -> " (Patched)"
+            else -> ""
         }
 
         Group(colors = colors.copy(card = bg)) {
@@ -2118,31 +2372,21 @@ class MainActivity : ComponentActivity() {
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Step indicators
                     StepRow(
-                        stepNum = 1,
-                        label = AppStrings.vulnStepPatch(appLanguage),
-                        reached = stepsDone >= 1,
-                        resolved = isSecure && stepsDone == 1,
-                        failed = false,
+                        label = AppStrings.vulnStepPatch(appLanguage) + step1Suffix,
+                        state = step1State,
                         titleColor = colors.title,
                         summaryColor = colors.summary
                     )
                     StepRow(
-                        stepNum = 2,
-                        label = AppStrings.vulnStepKernel(appLanguage),
-                        reached = stepsDone >= 2,
-                        resolved = isSecure && stepsDone == 2,
-                        failed = false,
+                        label = AppStrings.vulnStepKernel(appLanguage) + step2Suffix,
+                        state = step2State,
                         titleColor = colors.title,
                         summaryColor = colors.summary
                     )
                     StepRow(
-                        stepNum = 3,
-                        label = AppStrings.vulnStepFirmware(appLanguage),
-                        reached = stepsDone >= 3,
-                        resolved = isSecure && stepsDone == 3,
-                        failed = isVuln && stepsDone == 3,
+                        label = AppStrings.vulnStepFirmware(appLanguage) + step3Suffix,
+                        state = step3State,
                         titleColor = colors.title,
                         summaryColor = colors.summary
                     )
@@ -2206,16 +2450,170 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if (isVuln) {
+                val diagDone = diagnosticOutput.isNotBlank() && !diagnosticRunning
+                val bootDone = lastBootLog.isNotBlank() && !parsingBoot
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = {
+                        if (!binderReady || !authorized) {
+                            showDiagnostic = true
+                            Toast.makeText(this@MainActivity, AppStrings.actionAuthorizeShizuku(appLanguage), Toast.LENGTH_SHORT).show()
+                        } else {
+                            runShizukuDiagnostic()
+                        }
+                    },
+                    enabled = !diagnosticRunning,
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = if (diagDone) Icons.Filled.CheckCircle else Icons.Filled.BugReport,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (diagDone) Color(0xFF4CAF50) else tint
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (diagnosticRunning) AppStrings.actionRunningDiagnostic(appLanguage)
+                                else if (diagDone) "Kernel Diagnostic Ready"
+                                else "1. Run Kernel Diagnostic",
+                                kind = CouiTextKind.PreferenceTitle,
+                                color = colors.title
+                            )
+                            Text(
+                                text = if (diagDone) "Captured kernel & slab info"
+                                else "Requires Shizuku or Stellar permission",
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = colors.summary
+                            )
+                        }
+                    }
+                }
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = { launchBootPicker() },
+                    enabled = !parsingBoot,
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = if (bootDone) Icons.Filled.CheckCircle else Icons.Filled.Memory,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (bootDone) Color(0xFF4CAF50) else tint
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (parsingBoot) AppStrings.parsingBootTitle(appLanguage)
+                                else if (bootDone) "Boot Image Symbols Parsed"
+                                else "2. Select Boot Image",
+                                kind = CouiTextKind.PreferenceTitle,
+                                color = colors.title
+                            )
+                            Text(
+                                text = if (bootDone) "Extracted timer_site, copy_low21, selinux_state"
+                                else "Pick boot.img / init_boot.img to extract values",
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = colors.summary
+                            )
+                        }
+                    }
+                }
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = { uploadDiagnosticReport() },
+                    enabled = !uploadingReport,
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = tint
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (uploadingReport) AppStrings.submittingReport(appLanguage)
+                                else "3. Send Logs to Telegram Bot",
+                                kind = CouiTextKind.PreferenceTitle,
+                                color = tint
+                            )
+                            Text(
+                                text = "Sends Kernel Diagnostic + Boot Image log to support",
+                                kind = CouiTextKind.PreferenceSummary,
+                                color = colors.summary
+                            )
+                        }
+                    }
+                }
+                Divider(startIndent = itemDividerIndent(), color = colors.divider)
+                Item(
+                    onClick = { copyAndOpenGithubIssues() },
+                    trailing = { Chevron() }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIcon(
+                            icon = Icons.Filled.Code,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colors.summary
+                        )
+                        Text(
+                            text = "Copy Logs & Open GitHub Issues",
+                            kind = CouiTextKind.PreferenceTitle,
+                            color = colors.title
+                        )
+                    }
+                }
+            }
+            Divider(startIndent = itemDividerIndent(), color = colors.divider)
+            Item(
+                onClick = { showSupportGuideDialog = true },
+                trailing = { Chevron() }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AppIcon(
+                        icon = Icons.Filled.HelpOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = colors.summary
+                    )
+                    Text(
+                        text = "How it works (Beginner Guide)",
+                        kind = CouiTextKind.PreferenceTitle,
+                        color = colors.title
+                    )
+                }
+            }
         }
     }
 
     @Composable
     private fun StepRow(
-        stepNum: Int,
         label: String,
-        reached: Boolean,
-        resolved: Boolean,
-        failed: Boolean,
+        state: VulnStepState,
         titleColor: Color,
         summaryColor: Color
     ) {
@@ -2224,26 +2622,26 @@ class MainActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val stepIcon = when {
-                resolved -> Icons.Filled.CheckCircle
-                failed -> Icons.Filled.Warning
-                reached -> Icons.Filled.RadioButtonChecked
-                else -> Icons.Filled.RadioButtonUnchecked
+            val stepIcon = when (state) {
+                VulnStepState.PASS -> Icons.Filled.CheckCircle
+                VulnStepState.FAIL -> Icons.Filled.Close
+                VulnStepState.WAITING -> Icons.Filled.Search
+                VulnStepState.PENDING -> Icons.Filled.Close
             }
-            val stepTint = when {
-                resolved -> Color(0xFF4CAF50)
-                failed -> Color(0xFFF44336)
-                reached -> titleColor
-                else -> summaryColor.copy(alpha = 0.4f)
+            val stepTint = when (state) {
+                VulnStepState.PASS -> Color(0xFF4CAF50)
+                VulnStepState.FAIL -> Color(0xFFF44336)
+                VulnStepState.WAITING -> Color(0xFFFFB300)
+                VulnStepState.PENDING -> summaryColor.copy(alpha = 0.35f)
             }
             AppIcon(stepIcon, null, Modifier.size(16.dp), tint = stepTint)
             Text(
-                text = "$stepNum. $label",
+                text = label,
                 kind = CouiTextKind.PreferenceSummary,
-                color = when {
-                    failed -> Color(0xFFF44336)
-                    reached -> titleColor
-                    else -> summaryColor.copy(alpha = 0.5f)
+                color = when (state) {
+                    VulnStepState.FAIL -> Color(0xFFF44336)
+                    VulnStepState.PASS, VulnStepState.WAITING -> titleColor
+                    VulnStepState.PENDING -> summaryColor.copy(alpha = 0.45f)
                 }
             )
         }
@@ -2672,7 +3070,7 @@ class MainActivity : ComponentActivity() {
             SettingItem(
                 Icons.Filled.BugReport,
                 AppStrings.exploitMethod(appLanguage),
-                summary = exploitLabel
+                summary = if (activeTestSites != null) "$exploitLabel • DEV TEST" else exploitLabel
             )
             Divider(startIndent = itemDividerIndent(), color = colors.divider)
             SettingItem(
@@ -3039,6 +3437,7 @@ class MainActivity : ComponentActivity() {
             parsingBoot = false
             when (res) {
                 is ParseResult.Success -> {
+                    lastBootLog = res.logText
                     parseResultDialog = res
                     addLog("[boot-parser] Success: ${res.banner} (${res.symbolsCount} symbols recovered)")
                     res.details.lines().forEach { line ->
@@ -3246,17 +3645,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val fullReport = """
-                Device: $targetDevice
-                Model: ${Build.MODEL} (${Build.DEVICE})
-                Brand: $targetBrand
-                Fingerprint: $targetFingerprint
-                Kernel: $targetKernel
-                Engine: ${exploit.fullLabel}
-                SELinux: $selinuxText
-                Backend: ${PrivService.pick()?.label ?: "None"} (authorized=$authorized)
-                ${if (diagnosticOutput.isNotBlank()) "Output:\n" + diagnosticOutput.take(1500) else ""}
-            """.trimIndent()
+            val fullReport = buildString {
+                appendLine("Device: $targetDevice")
+                appendLine("Model: ${Build.MODEL} (${Build.DEVICE})")
+                appendLine("Brand: $targetBrand")
+                appendLine("Fingerprint: $targetFingerprint")
+                appendLine("Kernel: $targetKernel")
+                appendLine("Engine: ${exploit.fullLabel}")
+                appendLine("SELinux: $selinuxText")
+                appendLine("Backend: ${PrivService.pick()?.label ?: "None"} (authorized=$authorized)")
+                if (diagnosticOutput.isNotBlank()) {
+                    appendLine()
+                    appendLine("=== Kernel Diagnostic ===")
+                    appendLine(diagnosticOutput.take(1600))
+                }
+                if (lastBootLog.isNotBlank() && customProfileJson.isNullOrBlank()) {
+                    appendLine()
+                    appendLine("=== Boot Symbol Log ===")
+                    appendLine(lastBootLog.take(1600))
+                }
+            }.trimEnd()
             addLog("[support-upload] Uploading device support request to Telegram group...")
             val result = SupportUploader.uploadReport(
                 kernelVersion = targetKernel,
@@ -3271,6 +3679,37 @@ class MainActivity : ComponentActivity() {
                 addLog("[support-upload] Failed: ${it.message}")
                 Toast.makeText(this@MainActivity, AppStrings.submitReportFailed(it.message ?: "unknown", appLanguage), Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    private fun copyAndOpenGithubIssues() {
+        val combined = buildString {
+            appendLine("## Device Support Request")
+            appendLine("- Device: $deviceModel (${Build.MODEL} / ${Build.DEVICE})")
+            appendLine("- Kernel: `$kernelVersion`")
+            appendLine("- Security Patch: `${Build.VERSION.SECURITY_PATCH}`")
+            appendLine("- Fingerprint: `${Build.FINGERPRINT}`")
+            if (diagnosticOutput.isNotBlank()) {
+                appendLine()
+                appendLine("### Kernel Diagnostic")
+                appendLine("```")
+                appendLine(diagnosticOutput.take(3000))
+                appendLine("```")
+            }
+            if (lastBootLog.isNotBlank()) {
+                appendLine()
+                appendLine("### Boot Image Symbol Log")
+                appendLine("```")
+                appendLine(lastBootLog)
+                appendLine("```")
+            }
+        }
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("shark_support_report", combined))
+        Toast.makeText(this, "Logs copied! Paste them into the GitHub issue.", Toast.LENGTH_LONG).show()
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/CYB3R0ID694/Shark-Moto/issues/new"))
+            startActivity(intent)
         }
     }
 
@@ -3593,14 +4032,9 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf("6.12.30-android16-5-g1ed949324a3e-ab13881345-4k")
             ),
             SupportedDeviceEntry(
-                brand = "Redmi / Xiaomi",
-                name = "Redmi Turbo 4 Pro (25053RT47C / onyx)",
-                kernels = listOf("6.6.118-android15-8-g0908354dac1b-ab16143355-4k")
-            ),
-            SupportedDeviceEntry(
-                brand = "Redmi / Xiaomi",
-                name = "Redmi Note 17 5G (26021RN18I)",
-                kernels = listOf("6.6.118-android15-8-g666ad52b8230-ab15657065-4k")
+                brand = "POCO / Xiaomi",
+                name = "POCO X6 Neo 5G",
+                kernels = listOf("6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k")
             ),
             SupportedDeviceEntry(
                 brand = "OnePlus",
@@ -3644,7 +4078,7 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "OPPO",
-                name = "OPPO Find X9 / X9 Pro / X9 Ultra / X9s Pro / X10",
+                name = "OPPO Find N6 (CPH2765) / Find X9 / X9 Pro / X9 Ultra / X9s Pro / X10",
                 kernels = listOf(
                     "6.12.69-android16-6-g242e1a07f878-ab15865446-4k",
                     "6.12.69-android16-6-g5fd39602326e-ab16372235-4k"
@@ -3656,13 +4090,6 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf(
                     "6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k",
                     "6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k"
-                )
-            ),
-            SupportedDeviceEntry(
-                brand = "OPPO",
-                name = "OPPO K14 5G (CPH2869)",
-                kernels = listOf(
-                    "6.18.21-android17-5-o-g96f274a16f90-4k"
                 )
             ),
             SupportedDeviceEntry(
@@ -3682,16 +4109,7 @@ class MainActivity : ComponentActivity() {
                     "6.12.69-android16-6-g242e1a07f878-ab15865446-4k",
                     "6.12.69-android16-6-g5fd39602326e-ab16372235-4k",
                     "6.12.38-android16-5-g844001fb8721-ab14552068-4k",
-                    "6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k",
-                    "6.6.118-android15-8-o-ga8027a191504-4k"
-                )
-            ),
-            SupportedDeviceEntry(
-                brand = "Realme",
-                name = "Realme NARZO 70 Turbo 5G (RMX5003)",
-                kernels = listOf(
-                    "6.1.128-android14-11-o-g9f6b860b6402",
-                    "6.1.157-android14-11-o-g0454ffe79e7c"
+                    "6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k"
                 )
             ),
             SupportedDeviceEntry(
@@ -5095,7 +5513,6 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE66118 -> arrayOf("$nativeDir/libk66118.so", "run")
                     ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
                     ExploitKind.CVE6689 -> arrayOf("$nativeDir/libk6689.so", "run")
-                    ExploitKind.CVE61 -> arrayOf("$nativeDir/libk61.so", "run")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
                     withContext(Dispatchers.Main) {
@@ -5174,7 +5591,8 @@ class MainActivity : ComponentActivity() {
             universal = dynamicSwitching && supportsUniversal(),
             chaseRetry = chaseRetry,
             customManagerPkg = targetPkg,
-            safeModeModules = safeModeModules
+            safeModeModules = safeModeModules,
+            testSites = activeTestSites
         )
         val env = JailbreakCore.buildEnv(applicationContext, cfg, dir)
         return JailbreakCore.runStreaming(cmd, env, dir) { addLog(it) }
@@ -5195,6 +5613,8 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshProfileState() {
         val newKind = JailbreakCore.kindFor(kernelVersion)?.let {
+            runCatching { ExploitKind.valueOf(it) }.getOrNull()
+        } ?: activeTestSites?.engine?.let {
             runCatching { ExploitKind.valueOf(it) }.getOrNull()
         } ?: ExploitKind.UNSUPPORTED
         if (exploit != newKind) {
@@ -5229,7 +5649,6 @@ class MainActivity : ComponentActivity() {
         CVE66118("CVE-2026-98260-6.6.118"),
         CVE66127("CVE-2026-98260-vivo-6.6.127"),
         CVE6689("CVE-2026-98260-6.6.89"),
-        CVE61("CVE-2026-98260-6.1"),
         UNSUPPORTED("Unsupported Device")
     }
 
@@ -5296,7 +5715,6 @@ class MainActivity : ComponentActivity() {
     private fun isXiaomiPortKernel(): Boolean =
         kernelVersion == "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" ||
             kernelVersion == "6.18.21-android17-5-g284297031c53-abogki555938958-4k" ||
-            kernelVersion == "6.6.118-android15-8-g0908354dac1b-ab16143355-4k" ||
             exploit == ExploitKind.CVE61230 ||
             Build.MANUFACTURER.equals("xiaomi", ignoreCase = true) ||
             Build.BRAND.equals("poco", ignoreCase = true) ||

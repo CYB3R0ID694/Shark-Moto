@@ -13,12 +13,35 @@ import java.nio.ByteOrder
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 
+data class ParsedKernelSites(
+    val release: String,
+    val engine: String,
+    val timerSite: String,
+    val timerLow21: String,
+    val copyLow21: String,
+    val selinuxState: String,
+    val panicOnWarn: String,
+    val rootUser: String,
+    val initUserNs: String,
+    val initUcounts: String,
+    val initGroups: String,
+    val siteMask: String = "0xffff"
+) {
+    fun canTestRun(): Boolean {
+        val ts = timerSite.removePrefix("0x").toLongOrNull(16) ?: 0L
+        val cl = copyLow21.removePrefix("0x").toLongOrNull(16) ?: 0L
+        val se = selinuxState.removePrefix("0x").toLongOrNull(16) ?: 0L
+        return ts != 0L && cl != 0L && se != 0L && engine.isNotBlank()
+    }
+}
+
 sealed class ParseResult {
     data class Success(
         val banner: String,
         val symbolsCount: Int,
         val details: String,
-        val logText: String
+        val logText: String,
+        val sites: ParsedKernelSites? = null
     ) : ParseResult()
 
     data class Error(val message: String) : ParseResult()
@@ -242,7 +265,22 @@ object BootSymbolParser {
             appendLine("Total Symbols Recovered: ${syms.size}")
         }.trimEnd()
 
-        return ParseResult.Success(banner, syms.size, details, details)
+        val sites = ParsedKernelSites(
+            release = banner,
+            engine = engine,
+            timerSite = "0x%x".format(timerSite),
+            timerLow21 = "0x%x".format(timerLow21),
+            copyLow21 = "0x%x".format(copyLow21),
+            selinuxState = "0x%x".format(selinuxState),
+            panicOnWarn = "0x%x".format(panicOnWarn),
+            rootUser = "0x%x".format(rootUser),
+            initUserNs = "0x%x".format(initUserNs),
+            initUcounts = "0x%x".format(initUcounts),
+            initGroups = "0x%x".format(initGroups),
+            siteMask = siteMask
+        )
+
+        return ParseResult.Success(banner, syms.size, details, details, sites)
     }
 
     private fun extractFromBootImg(data: ByteArray): ByteArray? {
@@ -932,7 +970,22 @@ object BootSymbolParser {
             appendLine("Total Symbols Recovered: ${syms.size}")
         }.trimEnd()
 
-        return ParseResult.Success(banner, syms.size, details, details)
+        val sites = ParsedKernelSites(
+            release = banner,
+            engine = engine,
+            timerSite = "0x%x".format(timerSite),
+            timerLow21 = "0x%x".format(timerLow21),
+            copyLow21 = "0x%x".format(copyLow21),
+            selinuxState = "0x%x".format(selinuxState),
+            panicOnWarn = "0x%x".format(panicOnWarn),
+            rootUser = "0x%x".format(rootUser),
+            initUserNs = "0x%x".format(initUserNs),
+            initUcounts = "0x%x".format(initUcounts),
+            initGroups = "0x%x".format(initGroups),
+            siteMask = siteMask
+        )
+
+        return ParseResult.Success(banner, syms.size, details, details, sites)
     }
 
     private data class EngineSites(
@@ -1028,7 +1081,7 @@ object BootSymbolParser {
             banner.startsWith("6.18.") -> "CVE61821"
             banner.startsWith("6.12.") -> "CVE61269"
             banner.startsWith("6.6.") -> "CVE6689"
-            banner.startsWith("6.1.") -> "CVE61"
+            banner.startsWith("6.1.") -> "UNSUPPORTED"
             else -> "CVE66118"
         }
 

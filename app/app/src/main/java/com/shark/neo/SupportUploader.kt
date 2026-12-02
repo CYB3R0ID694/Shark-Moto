@@ -68,7 +68,7 @@ object SupportUploader {
                     append("📋 <b>Extracted Profile JSON:</b>\n<pre><code class=\"language-json\">${esc(customProfileJson)}</code></pre>\n")
                 }
                 if (diagnosticReport.isNotBlank()) {
-                    val snippet = diagnosticReport.take(1800)
+                    val snippet = diagnosticReport.take(3400)
                     append("📊 <b>Details:</b>\n<pre>${esc(snippet)}</pre>\n")
                 }
             }

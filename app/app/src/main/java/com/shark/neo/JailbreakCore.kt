@@ -28,7 +28,6 @@ object JailbreakCore {
         "6.18.21-android17-5-g284297031c53-abogki555938958-4k" to "CVE61821",
         "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" to "CVE61821",
         "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k" to "CVE61821",
-        "6.18.21-android17-5-o-g96f274a16f90-4k" to "CVE61821",
         "6.12.69-android16-6-g242e1a07f878-ab15865446-4k" to "CVE61269",
         "6.12.69-android16-6-g5fd39602326e-ab16372235-4k" to "CVE61269",
         "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" to "CVE61269",
@@ -43,15 +42,10 @@ object JailbreakCore {
         "6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k" to "CVE66118",
         "6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k" to "CVE66118",
         "6.6.118-android15-8-gb1422e39c313-abogki552867473-4k" to "CVE66118",
-        "6.6.118-android15-8-o-ga8027a191504-4k" to "CVE66118",
-        "6.6.118-android15-8-g0908354dac1b-ab16143355-4k" to "CVE66118",
-        "6.6.118-android15-8-g666ad52b8230-ab15657065-4k" to "CVE66118",
         "6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k" to "CVE66118",
         "6.6.127-android15-8-gd489d4ad2a70-abogki567717946-4k" to "CVE66127",
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258",
-        "6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k" to "CVE6689",
-        "6.1.128-android14-11-o-g9f6b860b6402" to "CVE61",
-        "6.1.157-android14-11-o-g0454ffe79e7c" to "CVE61"
+        "6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k" to "CVE6689"
     )
 
     /* Devices whose support is only shipped in the full (vivo) build. */
@@ -95,7 +89,6 @@ object JailbreakCore {
         "CVE66118" -> "$nativeDir/libk66118.so"
         "CVE66127" -> "$nativeDir/libk66127.so"
         "CVE6689" -> "$nativeDir/libk6689.so"
-        "CVE61" -> "$nativeDir/libk61.so"
         else -> null
     }
 
@@ -103,7 +96,6 @@ object JailbreakCore {
         val m = Regex("""(\d+\.\d+)\.\d+-android(\d+)""").find(release)
         if (m != null) return "android${m.groupValues[2]}-${m.groupValues[1]}"
         return when (kind) {
-            "CVE61" -> "android14-6.1"
             "CVE6689", "CVE66118", "CVE66127" -> "android15-6.6"
             "CVE61821" -> "android17-6.18"
             else -> "android16-6.12"
@@ -117,7 +109,7 @@ object JailbreakCore {
                 (release.contains("gdd6fd5c98918") || release.contains("g690108013dcc")))
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
-        !gate && kind != "CVE61" && kind != "CVE66118" && kind != "CVE66127" && kind != "CVE6689" && kind != "UNSUPPORTED"
+        !gate && kind != "CVE66118" && kind != "CVE66127" && kind != "CVE6689" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" || kind == "CVE61230" ||
@@ -249,20 +241,11 @@ object JailbreakCore {
         val universal: Boolean,
         val chaseRetry: Boolean,
         val customManagerPkg: String? = null,
-        val safeModeModules: Boolean = false
+        val safeModeModules: Boolean = false,
+        val testSites: ParsedKernelSites? = null
     )
 
     fun buildEnv(context: Context, cfg: EnvConfig, dir: String): Array<String> {
-        if (cfg.kind == "CVE61") {
-            runCatching {
-                val targetFile = java.io.File(context.filesDir, "android14-6.1_kernelsu.ko")
-                if (!targetFile.exists() || targetFile.length() == 0L) {
-                    context.assets.open("android14-6.1_kernelsu.ko").use { input ->
-                        targetFile.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
-            }
-        }
         val runtime = managerRuntime(cfg.managerKind)
         val managerPkg = cfg.customManagerPkg?.takeIf { it.isNotBlank() } ?: runtime.second
         val gate = isGateKernel(cfg.kind, cfg.release)
@@ -292,6 +275,23 @@ object JailbreakCore {
             "PYB110_SAFE_MODE=${if (cfg.safeModeModules) "1" else "0"}"
         )
 
+        // One-off in-memory dev test profile from boot.img (never persisted)
+        val sites = cfg.testSites
+        if (sites != null && !PROFILE_BY_RELEASE.containsKey(cfg.release) && sites.canTestRun()) {
+            baseEnv.add("PYB110_DYNAMIC_PROFILE=1")
+            baseEnv.add("PYB110_PROFILE_ENGINE=${sites.engine}")
+            baseEnv.add("PYB110_TIMER_SITE=${sites.timerSite}")
+            baseEnv.add("PYB110_TIMER_LOW21=${sites.timerLow21}")
+            baseEnv.add("PYB110_COPY_LOW21=${sites.copyLow21}")
+            baseEnv.add("PYB110_SELINUX_STATE=${sites.selinuxState}")
+            baseEnv.add("PYB110_PANIC_ON_WARN=${sites.panicOnWarn}")
+            baseEnv.add("PYB110_ROOT_USER=${sites.rootUser}")
+            baseEnv.add("PYB110_INIT_USER_NS=${sites.initUserNs}")
+            baseEnv.add("PYB110_INIT_UCOUNTS=${sites.initUcounts}")
+            baseEnv.add("PYB110_INIT_GROUPS=${sites.initGroups}")
+            baseEnv.add("PYB110_SITE_MASK=${sites.siteMask}")
+        }
+
         if (isColorOSDevice() &&
             cfg.release == "6.12.69-android16-6-g242e1a07f878-ab15865446-4k") {
             baseEnv.addAll(listOf(
@@ -305,22 +305,6 @@ object JailbreakCore {
                 "SHARK_PREFILL_TIMERS=4096",
                 "SHARK_SPRAY_MAX_ROUNDS=6",
                 "SHARK_CHASE_MAX_ROUNDS=10"
-            ))
-        }
-
-        // MediaTek 6.1 kernels lack SLUB cache merging for posix_timers_cache.
-        // Page-level spray needs aggressive memory pressure + churn to push
-        // freed timer slab pages to buddy before rb_erase completes.
-        if (cfg.kind == "CVE61" && !baseEnv.any { it.startsWith("SHARK_RECLAIM_RETRY=") }) {
-            baseEnv.addAll(listOf(
-                "SHARK_RECLAIM_RETRY=1",
-                "SHARK_CHURN_MAX=12",
-                "SHARK_CHURN_TIMERS=16384",
-                "SHARK_CHURN_ROUND_MS=200",
-                "SHARK_PREFILL_TIMERS=4096",
-                "SHARK_SPRAY_MAX_ROUNDS=6",
-                "SHARK_WAIT_FREE_MS=8000",
-                "SHARK_SPIN_COUNT=50000000"
             ))
         }
 
