@@ -42,6 +42,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -135,6 +136,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -606,6 +608,7 @@ class MainActivity : ComponentActivity() {
                 .fillMaxSize()
                 .background(scheme.background)
                 .windowInsetsPadding(WindowInsets.systemBars)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -688,7 +691,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(14.dp))
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(16.dp))
 
             Box(
                 modifier = Modifier
@@ -899,6 +902,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 for (opt in AppLanguage.entries) {
@@ -970,6 +975,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 when (result) {
@@ -1171,6 +1178,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 Text(
@@ -1210,6 +1219,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 Text(
@@ -1249,6 +1260,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 Text(
@@ -1478,7 +1491,7 @@ class MainActivity : ComponentActivity() {
                 .fillMaxWidth()
                 .background(scheme.surface)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .height(64.dp)
+                .heightIn(min = 64.dp)
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1501,7 +1514,13 @@ class MainActivity : ComponentActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AppIcon(entry.icon, null, Modifier.size(24.dp), tint = tint)
-                    Text(text = entry.label(appLanguage), kind = CouiTextKind.Category, color = tint)
+                    Text(
+                        text = entry.label(appLanguage),
+                        kind = CouiTextKind.Category,
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1711,6 +1730,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 when {
@@ -1881,6 +1902,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 Text(
@@ -1935,6 +1958,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 Row(
@@ -2019,10 +2044,15 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 if (item.licenses.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         item.licenses.forEach { LicenseChip(it.name) }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -2734,42 +2764,37 @@ class MainActivity : ComponentActivity() {
         val green = if (dark) Color(0xFF1A3825) else Color(0xFFDFFAE4)
         val greenTint = Color(0xFF36D167)
         Group(colors = colors.copy(card = if (granted) green else colors.card)) {
-            Box(modifier = Modifier.fillMaxWidth().height(140.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 14.dp),
-                    contentAlignment = Alignment.TopStart
-                ) {
-                    Column {
-                        Text(
-                            text = if (granted) AppStrings.statusAuthorized(backendName, appLanguage)
-                            else AppStrings.statusNotAuthorized(backendName, appLanguage),
-                            kind = CouiTextKind.PageTitle,
-                            color = colors.title,
-                            textAlign = TextAlign.Start
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (granted) AppStrings.statusReadyDesc(backendName, appLanguage)
-                            else AppStrings.statusNotReadyDesc(backendName, appLanguage),
-                            kind = CouiTextKind.Body,
-                            color = colors.title,
-                            textAlign = TextAlign.Start
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(end = 20.dp, bottom = 12.dp),
-                    contentAlignment = Alignment.BottomEnd
-                ) {
-                    AppIcon(
-                        Icons.Rounded.CheckCircleOutline,
-                        null,
-                        Modifier.size(100.dp),
-                        tint = if (granted) greenTint else Color(0xFF9AA0A6)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (granted) AppStrings.statusAuthorized(backendName, appLanguage)
+                        else AppStrings.statusNotAuthorized(backendName, appLanguage),
+                        kind = CouiTextKind.PageTitle,
+                        color = colors.title,
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (granted) AppStrings.statusReadyDesc(backendName, appLanguage)
+                        else AppStrings.statusNotReadyDesc(backendName, appLanguage),
+                        kind = CouiTextKind.Body,
+                        color = colors.title,
+                        textAlign = TextAlign.Start
                     )
                 }
+                AppIcon(
+                    Icons.Rounded.CheckCircleOutline,
+                    null,
+                    Modifier.size(72.dp),
+                    tint = if (granted) greenTint else Color(0xFF9AA0A6)
+                )
             }
         }
     }
@@ -3775,13 +3800,16 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Diagnostic Console",
                                     kind = CouiTextKind.SectionTitle,
-                                    color = colors.title
+                                    color = colors.title,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Box(
                                     modifier = Modifier
@@ -4037,6 +4065,7 @@ class MainActivity : ComponentActivity() {
                         .background(scheme.card, RoundedCornerShape(12.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     textStyle = TextStyle(color = scheme.onSurface, fontSize = 14.sp),
+                    cursorBrush = SolidColor(scheme.accent),
                     singleLine = true,
                     decorationBox = { innerField ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4052,7 +4081,9 @@ class MainActivity : ComponentActivity() {
                                     Text(
                                         text = AppStrings.searchDevicesPlaceholder(appLanguage),
                                         kind = CouiTextKind.Description,
-                                        color = scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        color = scheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 innerField()
@@ -4189,6 +4220,7 @@ class MainActivity : ComponentActivity() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -4236,8 +4268,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Spacer(Modifier.weight(1f))
-
                 // Clear Button
                 Box(
                     modifier = Modifier
@@ -4262,6 +4292,7 @@ class MainActivity : ComponentActivity() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -4507,7 +4538,10 @@ class MainActivity : ComponentActivity() {
                             textAlign = TextAlign.Start,
                             modifier = Modifier.basicMarquee()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             val tagColors = listOf(
                                 scheme.accent to scheme.onAccent,
                                 scheme.accent.copy(alpha = 0.14f) to scheme.accent,
@@ -4552,7 +4586,7 @@ class MainActivity : ComponentActivity() {
                 kind = CouiTextKind.Category,
                 color = contentColor,
                 maxLines = 1,
-                overflow = TextOverflow.Clip
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -4583,6 +4617,8 @@ class MainActivity : ComponentActivity() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = CouiDialogDefaults.contentPadding)
             ) {
                 SelectionContainer {
@@ -4895,7 +4931,10 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             if (item.licenses.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     item.licenses.take(3).forEach { LicenseChip(it.name) }
                                 }
                             }
