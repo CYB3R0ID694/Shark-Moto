@@ -98,10 +98,20 @@ object DeviceNameResolver {
             }
         }
 
-        // Hardware signatures for known Redmi / Xiaomi targets
-        if (brand.contains("xiaomi") || brand.contains("redmi") || model.contains("redmi", ignoreCase = true) ||
-            model.contains("26021RN18I", ignoreCase = true) || model.contains("2510DRA23G", ignoreCase = true)
+        // Hardware signatures for known Redmi / Xiaomi / POCO targets
+        if (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") ||
+            model.contains("redmi", ignoreCase = true) || model.contains("poco", ignoreCase = true) ||
+            model.contains("26021RN18I", ignoreCase = true) || model.contains("2510DRA23G", ignoreCase = true) ||
+            model.contains("24069PC21I", ignoreCase = true)
         ) {
+            if (model.contains("24069PC21I", ignoreCase = true) ||
+                device.contains("peridot") || product.contains("peridot") ||
+                kernel?.contains("ab14529422") == true
+            ) {
+                cachedDeviceName = "POCO F6"
+                saveToCache(context, "POCO F6")
+                return "POCO F6"
+            }
             if (model.contains("26021RN18I", ignoreCase = true) ||
                 kernel?.contains("g666ad52b8230") == true
             ) {

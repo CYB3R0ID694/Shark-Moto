@@ -3947,6 +3947,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "POCO / Xiaomi",
+                name = "POCO F6 (24069PC21I / peridot)",
+                kernels = listOf("6.1.138-android14-11-g0c3d559bcd85-ab14529422")
+            ),
+            SupportedDeviceEntry(
+                brand = "POCO / Xiaomi",
                 name = "POCO Pad X1 (25099RP08G / uke)",
                 kernels = listOf("6.1.157-android14-11-g78a0a76cd7b7-ab15497637")
             ),
