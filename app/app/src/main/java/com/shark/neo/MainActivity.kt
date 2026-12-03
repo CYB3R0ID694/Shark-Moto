@@ -3931,6 +3931,11 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf("6.1.157-android14-11-g78a0a76cd7b7-ab15497637")
             ),
             SupportedDeviceEntry(
+                brand = "vivo",
+                name = "vivo T4 (V2502)",
+                kernels = listOf("6.1.145-android14-11-g0f62335d867d-ab16017550")
+            ),
+            SupportedDeviceEntry(
                 brand = "Redmi / Xiaomi",
                 name = "REDMI K100 Pro Max (M098FE / songyuan)",
                 kernels = listOf("6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k")
