@@ -146,7 +146,7 @@ object JailbreakCore {
 
     /** Chase pays off on vivo/iQOO; on Xiaomi and ColorOS ports it is opt-in. */
     fun defaultChaseRetry(kind: String): Boolean =
-        isVivoOemDevice() || kind == "CVE61223" || kind == "CVE66127"
+        isVivoOemDevice() || kind == "CVE61223" || kind == "CVE66127" || kind == "CVE66118"
 
     fun defaultChaseRetry(kind: String, release: String): Boolean =
         defaultChaseRetry(kind) ||
