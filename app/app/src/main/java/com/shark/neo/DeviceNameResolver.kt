@@ -76,6 +76,18 @@ object DeviceNameResolver {
             }
         }
 
+        // Hardware signatures for known vivo targets
+        if (brand.contains("vivo") || model.contains("V2319", ignoreCase = true)) {
+            if (model.contains("V2319", ignoreCase = true) ||
+                device.contains("v2319") || product.contains("v2319") ||
+                kernel?.contains("ab15950084") == true
+            ) {
+                cachedDeviceName = "vivo V30 Pro"
+                saveToCache(context, "vivo V30 Pro")
+                return "vivo V30 Pro"
+            }
+        }
+
         if (context != null) {
             runCatching {
                 val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

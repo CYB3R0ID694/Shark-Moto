@@ -3937,6 +3937,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "vivo",
+                name = "vivo V30 Pro (V2319)",
+                kernels = listOf("6.12.58-android16-6-g09eda8c8505a-ab15950084-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "vivo",
                 name = "vivo T4 (V2502)",
                 kernels = listOf("6.1.145-android14-11-g0f62335d867d-ab16017550")
             ),
@@ -5646,7 +5651,7 @@ class MainActivity : ComponentActivity() {
             exploit == ExploitKind.CVE6689
 
     private fun hidesOplusOnlyOptions(): Boolean =
-        isVivoV2505a() || isXiaomiPortKernel() || isMotorolaDevice()
+        isVivoV2505a() || JailbreakCore.isVivoOemDevice() || isXiaomiPortKernel() || isMotorolaDevice()
 
     /** OriginOS 7 builds load the KSU LKM through the hooks_defend gate. */
     private fun isGateKernel(): Boolean =
