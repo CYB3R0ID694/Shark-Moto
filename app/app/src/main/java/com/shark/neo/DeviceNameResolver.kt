@@ -129,8 +129,10 @@ object DeviceNameResolver {
             }
         }
 
-        // Hardware signatures for known vivo targets
-        if (brand.contains("vivo") || model.contains("V2319", ignoreCase = true)) {
+        // Hardware signatures for known vivo / iQOO targets
+        if (brand.contains("vivo") || brand.contains("iqoo") ||
+            model.contains("V2319", ignoreCase = true) || model.contains("I2508", ignoreCase = true)
+        ) {
             if (model.contains("V2319", ignoreCase = true) ||
                 device.contains("v2319") || product.contains("v2319") ||
                 kernel?.contains("ab15950084") == true
@@ -138,6 +140,14 @@ object DeviceNameResolver {
                 cachedDeviceName = "vivo V30 Pro"
                 saveToCache(context, "vivo V30 Pro")
                 return "vivo V30 Pro"
+            }
+            if (model.contains("I2508", ignoreCase = true) ||
+                device.contains("i2508") || product.contains("i2508") ||
+                kernel?.contains("ab16880834") == true
+            ) {
+                cachedDeviceName = "vivo iQOO 15R"
+                saveToCache(context, "vivo iQOO 15R")
+                return "vivo iQOO 15R"
             }
         }
 
