@@ -63,6 +63,39 @@ object DeviceNameResolver {
                 saveToCache(context, "Motorola Edge 70 Pro")
                 return "Motorola Edge 70 Pro"
             }
+            if (model.contains("stylus", ignoreCase = true) ||
+                device.contains("mona") || product.contains("mona")
+            ) {
+                cachedDeviceName = "motorola moto g stylus - 2025"
+                saveToCache(context, "motorola moto g stylus - 2025")
+                return "motorola moto g stylus - 2025"
+            }
+            if (model.contains("edge 50 fusion", ignoreCase = true) ||
+                device.contains("cuscoi") || product.contains("cuscoi")
+            ) {
+                cachedDeviceName = "motorola edge 50 fusion"
+                saveToCache(context, "motorola edge 50 fusion")
+                return "motorola edge 50 fusion"
+            }
+            if (model.contains("g75", ignoreCase = true) ||
+                device.contains("sorap") || product.contains("sorap") || product.contains("paros")
+            ) {
+                cachedDeviceName = "motorola moto g75 5G"
+                saveToCache(context, "motorola moto g75 5G")
+                return "motorola moto g75 5G"
+            }
+        }
+
+        // Hardware signatures for known HONOR targets
+        if (brand.contains("honor") || model.contains("PTP-N49", ignoreCase = true)) {
+            if (model.contains("PTP-N49", ignoreCase = true) ||
+                device.contains("hnptpx") || product.contains("ptp-n49") ||
+                kernel?.contains("ab15981388") == true
+            ) {
+                cachedDeviceName = "HONOR Magic7 Pro"
+                saveToCache(context, "HONOR Magic7 Pro")
+                return "HONOR Magic7 Pro"
+            }
         }
 
         // Hardware signatures for known Redmi / Xiaomi targets

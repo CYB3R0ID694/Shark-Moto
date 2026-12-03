@@ -3909,6 +3909,26 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "Motorola",
+                name = "motorola moto g stylus - 2025 (mona)",
+                kernels = listOf("6.6.118-android15-8-gc901ea41aa32-ab15981388-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Motorola",
+                name = "motorola edge 50 fusion (cuscoi)",
+                kernels = listOf("6.6.118-android15-8-gc901ea41aa32-ab15981388-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Motorola",
+                name = "motorola moto g75 5G (sorap)",
+                kernels = listOf("6.6.118-android15-8-gc901ea41aa32-ab15981388-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "HONOR",
+                name = "HONOR Magic7 Pro (PTP-N49 / HNPTPX)",
+                kernels = listOf("6.6.118-android15-8-gc901ea41aa32-ab15981388-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Motorola",
                 name = "Motorola Signature",
                 kernels = listOf(
                     "6.12.58-android16-6-gb0a9599c6c01-ab14987696-4k",
@@ -5655,8 +5675,12 @@ class MainActivity : ComponentActivity() {
             Build.BRAND.equals("motorola", ignoreCase = true) ||
             exploit == ExploitKind.CVE6689
 
+    private fun isHonorDevice(): Boolean =
+        Build.MANUFACTURER.equals("honor", ignoreCase = true) ||
+            Build.BRAND.equals("honor", ignoreCase = true)
+
     private fun hidesOplusOnlyOptions(): Boolean =
-        isVivoV2505a() || JailbreakCore.isVivoOemDevice() || isXiaomiPortKernel() || isMotorolaDevice()
+        isVivoV2505a() || JailbreakCore.isVivoOemDevice() || isXiaomiPortKernel() || isMotorolaDevice() || isHonorDevice()
 
     /** OriginOS 7 builds load the KSU LKM through the hooks_defend gate. */
     private fun isGateKernel(): Boolean =
