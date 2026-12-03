@@ -3926,6 +3926,11 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf("6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k")
             ),
             SupportedDeviceEntry(
+                brand = "Redmi / Xiaomi",
+                name = "REDMI Turbo 4 Pro (25053RT47C / onyx)",
+                kernels = listOf("6.6.118-android15-8-g0908354dac1b-ab16143355-4k")
+            ),
+            SupportedDeviceEntry(
                 brand = "OnePlus",
                 name = "OnePlus 16 (PYB110)",
                 kernels = listOf(
@@ -5602,6 +5607,7 @@ class MainActivity : ComponentActivity() {
     private fun isXiaomiPortKernel(): Boolean =
         kernelVersion == "6.12.69-android16-6-g586bfab1b9c5-abogki536749445-4k" ||
             kernelVersion == "6.18.21-android17-5-g284297031c53-abogki555938958-4k" ||
+            kernelVersion == "6.6.118-android15-8-g0908354dac1b-ab16143355-4k" ||
             exploit == ExploitKind.CVE61230 ||
             Build.MANUFACTURER.equals("xiaomi", ignoreCase = true) ||
             Build.BRAND.equals("poco", ignoreCase = true) ||
