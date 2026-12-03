@@ -3921,6 +3921,16 @@ class MainActivity : ComponentActivity() {
                 kernels = listOf("6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k")
             ),
             SupportedDeviceEntry(
+                brand = "POCO / Xiaomi",
+                name = "POCO Pad X1 (25099RP08G / uke)",
+                kernels = listOf("6.1.157-android14-11-g78a0a76cd7b7-ab15497637")
+            ),
+            SupportedDeviceEntry(
+                brand = "Xiaomi",
+                name = "Xiaomi 14T (2406APNFAG / degas)",
+                kernels = listOf("6.1.157-android14-11-g78a0a76cd7b7-ab15497637")
+            ),
+            SupportedDeviceEntry(
                 brand = "Redmi / Xiaomi",
                 name = "REDMI K100 Pro Max (M098FE / songyuan)",
                 kernels = listOf("6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k")
@@ -5405,6 +5415,7 @@ class MainActivity : ComponentActivity() {
                     ExploitKind.CVE66118 -> arrayOf("$nativeDir/libk66118.so", "run")
                     ExploitKind.CVE66127 -> arrayOf("$nativeDir/libk66127.so", "run")
                     ExploitKind.CVE6689 -> arrayOf("$nativeDir/libk6689.so", "run")
+                    ExploitKind.CVE61 -> arrayOf("$nativeDir/libk61.so", "run")
                     ExploitKind.UNSUPPORTED -> null
                 } ?: run {
                     withContext(Dispatchers.Main) {
@@ -5541,6 +5552,7 @@ class MainActivity : ComponentActivity() {
         CVE66118("CVE-2026-98260-6.6.118"),
         CVE66127("CVE-2026-98260-vivo-6.6.127"),
         CVE6689("CVE-2026-98260-6.6.89"),
+        CVE61("CVE-2026-98260-6.1"),
         UNSUPPORTED("Unsupported Device")
     }
 

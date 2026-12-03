@@ -47,7 +47,8 @@ object JailbreakCore {
         "6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k" to "CVE66118",
         "6.6.127-android15-8-gd489d4ad2a70-abogki567717946-4k" to "CVE66127",
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258",
-        "6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k" to "CVE6689"
+        "6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k" to "CVE6689",
+        "6.1.157-android14-11-g78a0a76cd7b7-ab15497637" to "CVE61"
     )
 
     /* Devices whose support is only shipped in the full (vivo) build. */
@@ -91,6 +92,7 @@ object JailbreakCore {
         "CVE66118" -> "$nativeDir/libk66118.so"
         "CVE66127" -> "$nativeDir/libk66127.so"
         "CVE6689" -> "$nativeDir/libk6689.so"
+        "CVE61" -> "$nativeDir/libk61.so"
         else -> null
     }
 
@@ -100,6 +102,7 @@ object JailbreakCore {
         val m = KMI_REGEX.find(release)
         if (m != null) return "android${m.groupValues[2]}-${m.groupValues[1]}"
         return when (kind) {
+            "CVE61" -> "android14-6.1"
             "CVE6689", "CVE66118", "CVE66127" -> "android15-6.6"
             "CVE61821" -> "android17-6.18"
             else -> "android16-6.12"
@@ -113,7 +116,7 @@ object JailbreakCore {
                 (release.contains("gdd6fd5c98918") || release.contains("g690108013dcc")))
 
     fun supportsSusfs(kind: String, gate: Boolean): Boolean =
-        !gate && kind != "CVE66118" && kind != "CVE66127" && kind != "CVE6689" && kind != "UNSUPPORTED"
+        !gate && kind != "CVE61" && kind != "CVE66118" && kind != "CVE66127" && kind != "CVE6689" && kind != "UNSUPPORTED"
 
     fun supportsUniversal(kind: String): Boolean =
         kind == "CVE61821" || kind == "CVE61269" || kind == "CVE61238" || kind == "CVE61230" ||

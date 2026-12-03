@@ -1042,7 +1042,7 @@ object BootSymbolParser {
             banner.startsWith("6.18.") -> "CVE61821"
             banner.startsWith("6.12.") -> "CVE61269"
             banner.startsWith("6.6.") -> "CVE6689"
-            banner.startsWith("6.1.") -> "UNSUPPORTED"
+            banner.startsWith("6.1.") -> "CVE61"
             else -> "CVE66118"
         }
 
