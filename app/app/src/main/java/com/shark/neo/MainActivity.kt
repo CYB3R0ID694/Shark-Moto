@@ -3904,6 +3904,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "Motorola",
+                name = "motorola moto g57 power (mumba)",
+                kernels = listOf("6.6.118-android15-8-g0fc7e9f7c830-ab16060492-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Motorola",
                 name = "Motorola Signature",
                 kernels = listOf(
                     "6.12.58-android16-6-gb0a9599c6c01-ab14987696-4k",
