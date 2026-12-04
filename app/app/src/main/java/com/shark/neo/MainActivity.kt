@@ -4007,6 +4007,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "Redmi / Xiaomi",
+                name = "Redmi 15C (2508CRN2BE)",
+                kernels = listOf("6.18.21-android17-5-g73d8f0bd19e0-ab16191870-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Redmi / Xiaomi",
                 name = "Redmi A5 (25028RN03A)",
                 kernels = listOf("6.18.21-android17-5-gf8ee977e062b-ab16100350-4k")
             ),

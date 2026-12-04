@@ -125,8 +125,15 @@ object DeviceNameResolver {
             model.contains("redmi", ignoreCase = true) || model.contains("poco", ignoreCase = true) ||
             model.contains("26021RN18I", ignoreCase = true) || model.contains("2510DRA23G", ignoreCase = true) ||
             model.contains("24069PC21I", ignoreCase = true) || model.contains("2412DPC0AG", ignoreCase = true) ||
-            model.contains("25028RN03A", ignoreCase = true)
+            model.contains("25028RN03A", ignoreCase = true) || model.contains("2508CRN2BE", ignoreCase = true)
         ) {
+            if (model.contains("2508CRN2BE", ignoreCase = true) ||
+                kernel?.contains("ab16191870") == true
+            ) {
+                cachedDeviceName = "Redmi 15C"
+                saveToCache(context, "Redmi 15C")
+                return "Redmi 15C"
+            }
             if (model.contains("25028RN03A", ignoreCase = true) ||
                 kernel?.contains("ab16100350") == true
             ) {
