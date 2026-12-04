@@ -25,6 +25,7 @@ object JailbreakCore {
     val PROFILE_BY_RELEASE: Map<String, String> = mapOf(
         "6.18.21-android17-5-gf957accaf563-ab15926176-4k" to "CVE61821",
         "6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k" to "CVE61821",
+        "6.18.21-android17-5-gf8ee977e062b-ab16100350-4k" to "CVE61821",
         "6.18.21-android17-5-g284297031c53-abogki555938958-4k" to "CVE61821",
         "6.18.21-android17-5-g3977fbeb3462-abogki563184321-4k" to "CVE61821",
         "6.18.21-android17-5-g1d099fcb35e0-abogki540753930-4k" to "CVE61821",

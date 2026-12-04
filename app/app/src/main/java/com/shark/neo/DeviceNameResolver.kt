@@ -124,8 +124,16 @@ object DeviceNameResolver {
         if (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") ||
             model.contains("redmi", ignoreCase = true) || model.contains("poco", ignoreCase = true) ||
             model.contains("26021RN18I", ignoreCase = true) || model.contains("2510DRA23G", ignoreCase = true) ||
-            model.contains("24069PC21I", ignoreCase = true) || model.contains("2412DPC0AG", ignoreCase = true)
+            model.contains("24069PC21I", ignoreCase = true) || model.contains("2412DPC0AG", ignoreCase = true) ||
+            model.contains("25028RN03A", ignoreCase = true)
         ) {
+            if (model.contains("25028RN03A", ignoreCase = true) ||
+                kernel?.contains("ab16100350") == true
+            ) {
+                cachedDeviceName = "Redmi A5"
+                saveToCache(context, "Redmi A5")
+                return "Redmi A5"
+            }
             if (model.contains("2412DPC0AG", ignoreCase = true) ||
                 model.contains("X7 Pro", ignoreCase = true)
             ) {
