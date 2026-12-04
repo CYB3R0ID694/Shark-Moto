@@ -131,7 +131,9 @@ object DeviceNameResolver {
 
         // Hardware signatures for known vivo / iQOO targets
         if (brand.contains("vivo") || brand.contains("iqoo") ||
-            model.contains("V2319", ignoreCase = true) || model.contains("I2508", ignoreCase = true)
+            model.contains("V2319", ignoreCase = true) ||
+            model.contains("I2501", ignoreCase = true) ||
+            model.contains("I2508", ignoreCase = true)
         ) {
             if (model.contains("V2319", ignoreCase = true) ||
                 device.contains("v2319") || product.contains("v2319") ||
@@ -140,6 +142,13 @@ object DeviceNameResolver {
                 cachedDeviceName = "vivo V30 Pro"
                 saveToCache(context, "vivo V30 Pro")
                 return "vivo V30 Pro"
+            }
+            if (model.contains("I2501", ignoreCase = true) ||
+                device.contains("i2501") || product.contains("i2501")
+            ) {
+                cachedDeviceName = "vivo iQOO 15"
+                saveToCache(context, "vivo iQOO 15")
+                return "vivo iQOO 15"
             }
             if (model.contains("I2508", ignoreCase = true) ||
                 device.contains("i2508") || product.contains("i2508") ||

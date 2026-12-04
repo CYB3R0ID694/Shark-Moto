@@ -3972,6 +3972,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "iQOO / vivo",
+                name = "vivo iQOO 15 (I2501)",
+                kernels = listOf("6.12.58-android16-6-ga0924fec0959-ab16880834-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "iQOO / vivo",
                 name = "vivo iQOO 15R (I2508)",
                 kernels = listOf("6.12.58-android16-6-ga0924fec0959-ab16880834-4k")
             ),
