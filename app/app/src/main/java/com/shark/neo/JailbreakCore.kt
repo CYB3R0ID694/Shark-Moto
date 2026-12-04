@@ -57,7 +57,8 @@ object JailbreakCore {
         "6.1.157-android14-11-g78a0a76cd7b7-ab15497637" to "CVE61",
         "6.1.145-android14-11-g0f62335d867d-ab16017550" to "CVE61",
         "6.1.138-android14-11-g0c3d559bcd85-ab14529422" to "CVE61",
-        "6.1.157-android14-11-ga8b0b542991e-ab15601211" to "CVE61"
+        "6.1.157-android14-11-ga8b0b542991e-ab15601211" to "CVE61",
+        "6.1.157-android14-11-g14047afecd8b-ab16012876" to "CVE61"
     )
 
     /* Devices whose support is only shipped in the full (vivo) build. */

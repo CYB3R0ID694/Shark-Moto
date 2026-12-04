@@ -55,6 +55,13 @@ object DeviceNameResolver {
                 saveToCache(context, "Motorola Signature")
                 return "Motorola Signature"
             }
+            if (model.contains("edge 60 fusion", ignoreCase = true) ||
+                kernel?.contains("ab16012876") == true
+            ) {
+                cachedDeviceName = "motorola edge 60 fusion"
+                saveToCache(context, "motorola edge 60 fusion")
+                return "motorola edge 60 fusion"
+            }
             if (model.contains("edge 70 fusion", ignoreCase = true) ||
                 device.contains("marvel") || product.contains("marvel") ||
                 kernel?.contains("ab15601211") == true

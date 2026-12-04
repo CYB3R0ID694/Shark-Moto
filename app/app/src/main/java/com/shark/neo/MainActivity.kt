@@ -3904,6 +3904,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "Motorola",
+                name = "motorola edge 60 fusion",
+                kernels = listOf("6.1.157-android14-11-g14047afecd8b-ab16012876")
+            ),
+            SupportedDeviceEntry(
+                brand = "Motorola",
                 name = "motorola edge 70 fusion (marvel)",
                 kernels = listOf("6.1.157-android14-11-ga8b0b542991e-ab15601211")
             ),
