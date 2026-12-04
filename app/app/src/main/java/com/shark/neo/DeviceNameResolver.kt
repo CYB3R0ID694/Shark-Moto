@@ -173,6 +173,15 @@ object DeviceNameResolver {
             }
         }
 
+        // Hardware signatures for known OnePlus targets
+        if (brand.contains("oneplus") || model.contains("CPH2649", ignoreCase = true)) {
+            if (model.contains("CPH2649", ignoreCase = true)) {
+                cachedDeviceName = "OnePlus 13"
+                saveToCache(context, "OnePlus 13")
+                return "OnePlus 13"
+            }
+        }
+
         // Hardware signatures for known vivo / iQOO targets
         if (brand.contains("vivo") || brand.contains("iqoo") ||
             model.contains("V2319", ignoreCase = true) ||

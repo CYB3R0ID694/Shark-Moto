@@ -4062,6 +4062,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "OnePlus",
+                name = "OnePlus 13 (CPH2649)",
+                kernels = listOf("6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "OnePlus",
                 name = "OnePlus Ace6 (PLQ110) / Ace5 Pro (PKR110)",
                 kernels = listOf("6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k")
             ),
