@@ -50,6 +50,7 @@ object JailbreakCore {
         "6.6.118-android15-8-g0fc7e9f7c830-ab16060492-4k" to "CVE66118",
         "6.6.118-android15-8-gc901ea41aa32-ab15981388-4k" to "CVE66118",
         "6.6.127-android15-8-g9219fdbf541a-ab16467006-4k" to "CVE66118",
+        "6.6.127-android15-8-g388e69c241c2-ab16029638-4k" to "CVE66118",
         "6.6.127-android15-8-gd489d4ad2a70-abogki567717946-4k" to "CVE66127",
         "6.12.58-android16-6-g690108013dcc-abogki576129896-4k" to "CVE61258",
         "6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k" to "CVE6689",

@@ -70,6 +70,13 @@ object DeviceNameResolver {
                 saveToCache(context, "motorola moto g stylus - 2025")
                 return "motorola moto g stylus - 2025"
             }
+            if (model.contains("edge 40", ignoreCase = true) ||
+                kernel?.contains("ab16029638") == true
+            ) {
+                cachedDeviceName = "motorola edge 40"
+                saveToCache(context, "motorola edge 40")
+                return "motorola edge 40"
+            }
             if (model.contains("edge 50 fusion", ignoreCase = true) ||
                 device.contains("cuscoi") || product.contains("cuscoi")
             ) {
