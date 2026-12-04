@@ -4002,6 +4002,11 @@ class MainActivity : ComponentActivity() {
             ),
             SupportedDeviceEntry(
                 brand = "Redmi / Xiaomi",
+                name = "Redmi Note 17 5G (26021RN18I)",
+                kernels = listOf("6.6.118-android15-8-g666ad52b8230-ab15657065-4k")
+            ),
+            SupportedDeviceEntry(
+                brand = "Redmi / Xiaomi",
                 name = "REDMI Note 15 (2510DRA23G / spinel)",
                 kernels = listOf("6.12.69-android16-6-g014ca48a80ee-ab15889839-4k")
             ),
