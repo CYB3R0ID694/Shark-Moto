@@ -44,6 +44,7 @@ Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiri
 | OnePlus Ace6 Ultra (PMB110) | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
 | OnePlus Ace6 (PLQ110) | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
 | OnePlus Ace5 Pro (PKR110) | ColorOS 17 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k` |
+| OnePlus 13 (CPH2649) | ColorOS / Android 15 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
 | OnePlus Pad3 Pro (OPD2513) | ColorOS 16/17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k`<br>`6.12.58-android16-6-g7704a1ae279b-ab15213644-4k` |
 | OnePlus Pad2 Pro (OPD2413) | ColorOS 17 | `6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k` |
 | OPPO Find X9 Ultra (PMA110) | ColorOS 17 | `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
@@ -80,6 +81,8 @@ Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiri
 | HONOR Magic7 Pro | Android 15 | `6.6.118-android15-8-gc901ea41aa32-ab15981388-4k` |
 | vivo V30 Pro (V2319) | Android 16 | `6.12.58-android16-6-g09eda8c8505a-ab15950084-4k` |
 | vivo T4 | Android 14 | `6.1.145-android14-11-g0f62335d867d-ab16017550` |
+| Redmi 15C (2508CRN2BE) | HyperOS / Android 17 | `6.18.21-android17-5-g73d8f0bd19e0-ab16191870-4k` |
+| Redmi A5 (25028RN03A) | HyperOS / Android 17 | `6.18.21-android17-5-gf8ee977e062b-ab16100350-4k` |
 | Redmi Note 17 5G (26021RN18I) | HyperOS / Android 15 | `6.6.118-android15-8-g666ad52b8230-ab15657065-4k` |
 | Redmi Turbo 4 Pro (25053RT47C) | HyperOS / Android 15 | `6.6.118-android15-8-g0908354dac1b-ab16143355-4k` |
 | REDMI K100 Pro Max | HyperOS / Android 16 | `6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k` |
