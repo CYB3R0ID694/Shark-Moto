@@ -63,12 +63,16 @@ Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiri
 | Realme Neo8 (RMX8899) | ColorOS 16/17 | `6.12.38-android16-5-g844001fb8721-ab14552068-4k`<br>`6.12.69-android16-6-g242e1a07f878-ab15865446-4k`<br>`6.12.69-android16-6-g5fd39602326e-ab16372235-4k` |
 | iQOO 15 (V2505A) | OriginOS 6/7 | `6.12.58-android16-6-g690108013dcc-abogki576129896-4k`<br>`6.12.23-android16-5-g41f4cb1fa7c7-abogki465038634-4k`<br>`6.12.58-android16-6-g0a092cc0037a-abogki521987229-4k`<br>`6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k`<br>`6.6.127-android15-8-gd489d4ad2a70-abogki567717946-4k` |
 | iQOO 15 Ultra | OriginOS 7 | `6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k` |
+| iQOO 15 (I2501) | OriginOS 7 | `6.12.58-android16-6-ga0924fec0959-ab16880834-4k` |
 | iQOO 15R (I2508) | OriginOS 7 | `6.12.58-android16-6-ga0924fec0959-ab16880834-4k` |
 | iQOO 13 (I2401) | OriginOS | `6.6.127-android15-8-g9219fdbf541a-ab16467006-4k` |
 | iQOO Pad Pro 8.8" | OriginOS 7 | `6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k` |
 | iQOO Pad6 Pro | OriginOS 7 | `6.12.58-android16-6-gdd6fd5c98918-abogki543627742-4k` |
 | Motorola Signature | Android 17 | `6.12.58-android16-6-gb0a9599c6c01-ab14987696-4k`<br>`6.12.58-android16-6-g09eda8c8505a-ab15950084-4k` |
 | Motorola Edge 70 Pro | Android 16 | `6.6.89-android15-8-gdcee9aa4fcbc-ab14676413-4k` |
+| motorola edge 70 fusion (marvel) | Android 14 | `6.1.157-android14-11-ga8b0b542991e-ab15601211` |
+| motorola edge 60 fusion | Android 14 | `6.1.157-android14-11-g14047afecd8b-ab16012876` |
+| motorola edge 40 | Android 15 | `6.6.127-android15-8-g388e69c241c2-ab16029638-4k` |
 | motorola moto g57 power | Android 15 | `6.6.118-android15-8-g0fc7e9f7c830-ab16060492-4k` |
 | motorola moto g stylus 2025 | Android 15 | `6.6.118-android15-8-gc901ea41aa32-ab15981388-4k` |
 | motorola edge 50 fusion | Android 15 | `6.6.118-android15-8-gc901ea41aa32-ab15981388-4k` |
@@ -76,13 +80,14 @@ Shark supports OnePlus, OPPO, Realme, iQOO, and Motorola devices without requiri
 | HONOR Magic7 Pro | Android 15 | `6.6.118-android15-8-gc901ea41aa32-ab15981388-4k` |
 | vivo V30 Pro (V2319) | Android 16 | `6.12.58-android16-6-g09eda8c8505a-ab15950084-4k` |
 | vivo T4 | Android 14 | `6.1.145-android14-11-g0f62335d867d-ab16017550` |
-| Redmi Note 17 5G (26021RN18I) | HyperOS / Android 15 | `6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k` |
+| Redmi Note 17 5G (26021RN18I) | HyperOS / Android 15 | `6.6.118-android15-8-g666ad52b8230-ab15657065-4k` |
 | Redmi Turbo 4 Pro (25053RT47C) | HyperOS / Android 15 | `6.6.118-android15-8-g0908354dac1b-ab16143355-4k` |
 | REDMI K100 Pro Max | HyperOS / Android 16 | `6.12.69-android16-6-g0a1dc0413ec7-ab16271006-4k` |
 | REDMI Note 15 (2510DRA23G) | HyperOS / Android 16 | `6.12.69-android16-6-g014ca48a80ee-ab15889839-4k` |
 | Xiaomi 14T | HyperOS / Android 14 | `6.1.157-android14-11-g78a0a76cd7b7-ab15497637` |
 | POCO Pad X1 | HyperOS / Android 14 | `6.1.157-android14-11-g78a0a76cd7b7-ab15497637` |
 | POCO F6 (24069PC21I) | HyperOS / Android 14 | `6.1.138-android14-11-g0c3d559bcd85-ab14529422` |
+| POCO X7 Pro (2412DPC0AG) | HyperOS / Android 15 | `6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k` |
 | Xiaomi POCO M7 Pro | HyperOS / Android 16 | `6.12.30-android16-5-g1ed949324a3e-ab13881345-4k` |
 
 ## Supported Managers
