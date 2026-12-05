@@ -150,6 +150,7 @@ object JailbreakCore {
         "NEXT_SPOOFED" -> "next_spoofed" to "kqvdie.zeykvw.hpbcyd"
         "BAKASU" -> "bakasu" to "com.resukisu.resukisu"
         "SUKISU" -> "sukisu" to "com.sukisu.ultra"
+        "NOVA" -> "sukisu" to "com.sukisu.nova"
         else -> "kernelsu" to "me.weishu.kernelsu"
     }
 
@@ -159,6 +160,7 @@ object JailbreakCore {
         "NEXT_SPOOFED" -> "KernelSU Next (Spoofed)"
         "BAKASU" -> "BakaSU"
         "SUKISU" -> "SukiSU Ultra"
+        "NOVA" -> "SukiSU Nova"
         "DYNAMIC" -> "Dynamic Switching"
         else -> "KernelSU"
     }
