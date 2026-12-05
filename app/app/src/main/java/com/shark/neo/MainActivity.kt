@@ -5068,6 +5068,7 @@ class MainActivity : ComponentActivity() {
         NEXT_SPOOFED("KernelSU Next (Spoofed)", "kqvdie.zeykvw.hpbcyd", "next_spoofed"),
         BAKASU("BakaSU", "com.resukisu.resukisu", "bakasu"),
         SUKISU("SukiSU Ultra", "com.sukisu.ultra", "sukisu"),
+        NOVA("SukiSU Nova", "com.sukisu.nova", "sukisu"),
         DYNAMIC("Dynamic Switching", "me.weishu.kernelsu", "kernelsu");
 
         fun displayLabel(lang: AppLanguage): String = when (this) {
